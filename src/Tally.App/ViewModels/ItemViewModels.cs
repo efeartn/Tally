@@ -1,0 +1,346 @@
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Tally.Core.Models;
+
+namespace Tally.App.ViewModels;
+
+public sealed partial class GameItemViewModel : ObservableObject
+{
+    public GameItemViewModel(SteamGame model)
+    {
+        Model = model;
+        AppId = model.AppId;
+        Name = model.Name;
+        IsInstalled = model.IsInstalled;
+        InstallPath = model.InstallPath;
+        HasLocalSchema = model.HasLocalSchema;
+        PlaytimeText = FormatPlaytime(model.PlaytimeMinutes);
+        LastPlayedText = model.LastPlayedUtc is { } dt
+            ? dt.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture)
+            : "Never played";
+    }
+
+    public SteamGame Model { get; }
+    public uint AppId { get; }
+    public string Name { get; }
+    public bool IsInstalled { get; }
+    public string? InstallPath { get; }
+    public bool HasLocalSchema { get; }
+    public string PlaytimeText { get; }
+    public string LastPlayedText { get; }
+    public string AppIdBadge => AppId.ToString(CultureInfo.InvariantCulture);
+
+    [ObservableProperty]
+    private string? _headerImagePath;
+
+    [ObservableProperty]
+    private bool _isIdling;
+
+    [ObservableProperty]
+    private string _idleElapsedText = "00:00:00";
+
+    private static string FormatPlaytime(int minutes)
+    {
+        if (minutes <= 0)
+        {
+            return "0h played";
+        }
+        if (minutes < 60)
+        {
+            return $"{minutes}m played";
+        }
+        double hours = minutes / 60.0;
+        return hours >= 100
+            ? $"{hours:0}h played"
+            : $"{hours:0.1}h played";
+    }
+}
+
+public sealed partial class AchievementItemViewModel : ObservableObject
+{
+    private readonly Action<AchievementItemViewModel> _onUserToggled;
+    private bool _suppressCallbacks;
+
+    public AchievementItemViewModel(AchievementState state, Action<AchievementItemViewModel> onUserToggled)
+    {
+        Id = state.Id;
+        OriginalTitle = state.DisplayName;
+        OriginalDescription = state.Description;
+        IsHidden = state.IsHidden;
+        IconUnlockedName = state.IconUnlocked;
+        IconLockedName = state.IconLocked;
+        IsProtected = state.IsProtected;
+        OriginalIsAchieved = state.IsAchieved;
+        UnlockTimeText = state.UnlockTimeUtc is { } dt
+            ? $"Unlocked {dt.ToLocalTime():yyyy-MM-dd HH:mm}"
+            : null;
+
+        _onUserToggled = onUserToggled;
+        _isAchieved = state.IsAchieved;
+    }
+
+    public string Id { get; }
+    public string OriginalTitle { get; }
+    public string OriginalDescription { get; }
+    public bool IsHidden { get; }
+    public string? IconUnlockedName { get; }
+    public string? IconLockedName { get; }
+    public bool IsProtected { get; }
+    public bool IsEditable => !IsProtected;
+    public bool OriginalIsAchieved { get; private set; }
+    public string? UnlockTimeText { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayTitle))]
+    [NotifyPropertyChangedFor(nameof(DisplayDescription))]
+    [NotifyPropertyChangedFor(nameof(CurrentIconPath))]
+    [NotifyPropertyChangedFor(nameof(PendingActionBadge))]
+    private bool _isAchieved;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PendingActionBadge))]
+    private bool _isDirty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayTitle))]
+    [NotifyPropertyChangedFor(nameof(DisplayDescription))]
+    private bool _revealHidden;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CurrentIconPath))]
+    private string? _iconUnlockedPath;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CurrentIconPath))]
+    private string? _iconLockedPath;
+
+    private bool ShouldMaskHidden => IsHidden && !OriginalIsAchieved && !IsAchieved && !RevealHidden;
+
+    public string DisplayTitle => ShouldMaskHidden ? "Hidden Achievement" : OriginalTitle;
+
+    public string DisplayDescription => ShouldMaskHidden
+        ? "Toggle 'Reveal Hidden' in the toolbar to inspect hidden details."
+        : string.IsNullOrWhiteSpace(OriginalDescription) ? "No description provided." : OriginalDescription;
+
+    public string? CurrentIconPath => IsAchieved
+        ? (IconUnlockedPath ?? IconLockedPath)
+        : (IconLockedPath ?? IconUnlockedPath);
+
+    public string? PendingActionBadge => !IsDirty
+        ? null
+        : IsAchieved ? "Pending Unlock" : "Pending Lock";
+
+    partial void OnIsAchievedChanged(bool value)
+    {
+        if (!_suppressCallbacks)
+        {
+            _onUserToggled(this);
+        }
+    }
+
+    public void SyncFromEditor(bool achieved, bool isDirty, DateTimeOffset? unlockTimeUtc = null, bool updateOriginal = false)
+    {
+        _suppressCallbacks = true;
+        try
+        {
+            if (updateOriginal)
+            {
+                OriginalIsAchieved = achieved;
+                UnlockTimeText = unlockTimeUtc is { } dt
+                    ? $"Unlocked {dt.ToLocalTime():yyyy-MM-dd HH:mm}"
+                    : null;
+                OnPropertyChanged(nameof(OriginalIsAchieved));
+                OnPropertyChanged(nameof(UnlockTimeText));
+            }
+            IsAchieved = achieved;
+            IsDirty = isDirty;
+        }
+        finally
+        {
+            _suppressCallbacks = false;
+        }
+    }
+}
+
+public sealed partial class StatItemViewModel : ObservableObject
+{
+    private readonly Action<StatItemViewModel> _onValueEdited;
+    private bool _suppressCallbacks;
+
+    public StatItemViewModel(StatState state, Action<StatItemViewModel> onValueEdited)
+    {
+        Id = state.Id;
+        DisplayName = state.DisplayName;
+        Kind = state.Kind;
+        IsProtected = state.IsProtected;
+        IncrementOnly = state.IncrementOnly;
+        OriginalValueText = FormatOriginal(state);
+        ConstraintsText = BuildConstraintsText(state);
+        _editValueText = OriginalValueText;
+        _onValueEdited = onValueEdited;
+    }
+
+    public string Id { get; }
+    public string DisplayName { get; }
+    public StatKind Kind { get; }
+    public bool IsProtected { get; }
+    public bool IsEditable => !IsProtected;
+    public bool IncrementOnly { get; }
+    public string OriginalValueText { get; private set; }
+    public string ConstraintsText { get; }
+    public string KindLabel => Kind switch
+    {
+        StatKind.Integer => "INT",
+        StatKind.Float => "FLOAT",
+        StatKind.AverageRate => "AVGRATE",
+        _ => "STAT",
+    };
+
+    [ObservableProperty]
+    private string _editValueText;
+
+    [ObservableProperty]
+    private bool _isDirty;
+
+    [ObservableProperty]
+    private string? _validationError;
+
+    partial void OnEditValueTextChanged(string value)
+    {
+        if (!_suppressCallbacks)
+        {
+            _onValueEdited(this);
+        }
+    }
+
+    public void ResetToOriginal(StatState? updatedState = null)
+    {
+        _suppressCallbacks = true;
+        try
+        {
+            if (updatedState is not null)
+            {
+                OriginalValueText = FormatOriginal(updatedState);
+                OnPropertyChanged(nameof(OriginalValueText));
+            }
+            EditValueText = OriginalValueText;
+            IsDirty = false;
+            ValidationError = null;
+        }
+        finally
+        {
+            _suppressCallbacks = false;
+        }
+    }
+
+    private static string FormatOriginal(StatState state) => state.Kind == StatKind.Integer
+        ? (state.IntValue ?? (int)state.DefaultValue).ToString(CultureInfo.InvariantCulture)
+        : (state.FloatValue ?? (float)state.DefaultValue).ToString("G", CultureInfo.InvariantCulture);
+
+    private static string BuildConstraintsText(StatState state)
+    {
+        var parts = new List<string>();
+        if (state.IncrementOnly)
+        {
+            parts.Add("Increment-only");
+        }
+        if (state.IsProtected)
+        {
+            parts.Add("Server-protected");
+        }
+        if (state.Kind == StatKind.Integer)
+        {
+            if (state.MinValue > int.MinValue && state.MaxValue < int.MaxValue && state.MinValue <= state.MaxValue)
+            {
+                parts.Add($"Range {state.MinValue:G}..{state.MaxValue:G}");
+            }
+        }
+        else if (state.MinValue > float.MinValue / 2f && state.MaxValue < float.MaxValue / 2f && state.MinValue <= state.MaxValue)
+        {
+            parts.Add($"Range {state.MinValue:G}..{state.MaxValue:G}");
+        }
+        return parts.Count == 0 ? "Unrestricted" : string.Join(" · ", parts);
+    }
+}
+
+public sealed partial class IdlerSessionViewModel : ObservableObject
+{
+    private readonly Action<uint, TimeSpan?>? _onUpdateAutoStop;
+
+    public IdlerSessionViewModel(IdlerSession session, Action<uint, TimeSpan?>? onUpdateAutoStop = null)
+    {
+        AppId = session.AppId;
+        GameName = session.GameName;
+        StartedAtUtc = session.StartedAtUtc;
+        AutoStopAtUtc = session.AutoStopAtUtc;
+        AutoStopAfter = session.AutoStopAfter;
+        _onUpdateAutoStop = onUpdateAutoStop;
+    }
+
+    public uint AppId { get; }
+    public string GameName { get; }
+    public DateTimeOffset StartedAtUtc { get; }
+    public string AppIdBadge => AppId.ToString(CultureInfo.InvariantCulture);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAutoStop))]
+    private DateTimeOffset? _autoStopAtUtc;
+
+    [ObservableProperty]
+    private TimeSpan? _autoStopAfter;
+
+    [ObservableProperty]
+    private string _elapsedText = "00:00:00";
+
+    [ObservableProperty]
+    private string _remainingText = "Manual stop";
+
+    [ObservableProperty]
+    private string? _headerImagePath;
+
+    public bool HasAutoStop => AutoStopAtUtc is not null;
+
+    [RelayCommand]
+    private void SetAutoStopMinutes(string minutesStr)
+    {
+        if (int.TryParse(minutesStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out int mins) && mins >= 0)
+        {
+            TimeSpan? duration = mins > 0 ? TimeSpan.FromMinutes(mins) : null;
+            _onUpdateAutoStop?.Invoke(AppId, duration);
+        }
+    }
+
+    public void UpdateTimers(DateTimeOffset nowUtc)
+    {
+        TimeSpan elapsed = nowUtc - StartedAtUtc;
+        if (elapsed < TimeSpan.Zero)
+        {
+            elapsed = TimeSpan.Zero;
+        }
+        ElapsedText = FormatDuration(elapsed);
+
+        if (AutoStopAtUtc is { } stopAt)
+        {
+            TimeSpan rem = stopAt - nowUtc;
+            RemainingText = rem <= TimeSpan.Zero ? "Stopping..." : $"Stops in {FormatDuration(rem)}";
+        }
+        else
+        {
+            RemainingText = "No auto-stop timer";
+        }
+    }
+
+    public static string FormatDuration(TimeSpan span)
+    {
+        int totalHours = (int)span.TotalHours;
+        return $"{totalHours:00}:{span.Minutes:00}:{span.Seconds:00}";
+    }
+}
+
+public sealed record QuickSwitcherItem(
+    uint AppId,
+    string Title,
+    string Subtitle,
+    bool IsManualEntry,
+    bool IsIdling);
