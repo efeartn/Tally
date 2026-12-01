@@ -1,0 +1,369 @@
+using System.Globalization;
+using Tally.Core.Models;
+using Tally.Core.Schema;
+using Tally.Core.Vdf;
+
+namespace Tally.Core.Library;
+
+/// <summary>
+/// Discovers installed and known Steam games strictly from local Valve VDF/ACF manifests and cached stat schemas.
+/// </summary>
+public sealed class SteamLibraryScanner
+{
+    private static readonly HashSet<uint> RedistributableAppIds =
+    [
+        228980,   // Steamworks Common Redistributables
+        1070560,  // Steam Linux Runtime
+        1391110,  // Steam Linux Runtime - Soldier
+        1493710,  // Proton Experimental
+        1628350,  // Steam Linux Runtime - Sniper
+        1826330,  // Steam Deck / Proton helper
+        2348590,  // Proton EasyAntiCheat Runtime
+    ];
+
+    public IReadOnlyList<SteamGame> Scan(SteamInstallation installation)
+    {
+        ArgumentNullException.ThrowIfNull(installation);
+        if (string.IsNullOrWhiteSpace(installation.InstallPath) || !Directory.Exists(installation.InstallPath))
+        {
+            return [];
+        }
+
+        var games = new Dictionary<uint, MutableGame>();
+
+        // 1. Collect library root directories from libraryfolders.vdf
+        var libraryRoots = DiscoverLibraryRoots(installation.InstallPath);
+
+        // 2. Parse appmanifest_*.acf in every library root
+        foreach (string libraryRoot in libraryRoots)
+        {
+            string steamAppsDir = Path.Combine(libraryRoot, "steamapps");
+            if (!Directory.Exists(steamAppsDir))
+            {
+                continue;
+            }
+
+            foreach (string manifestPath in EnumerateFilesSafe(steamAppsDir, "appmanifest_*.acf"))
+            {
+                TryMergeManifest(manifestPath, steamAppsDir, games);
+            }
+        }
+
+        // 3. Parse localconfig.vdf to discover known/played non-installed games and enrich playtime
+        foreach (string localConfigPath in FindLocalConfigPaths(installation.InstallPath, installation.ActiveUserId))
+        {
+            TryMergeLocalConfig(localConfigPath, games);
+        }
+
+        // 4. Check cached binary schemas for HasLocalSchema flag and missing game names
+        string statsDir = Path.Combine(installation.InstallPath, "appcache", "stats");
+        if (Directory.Exists(statsDir))
+        {
+            foreach (string schemaPath in EnumerateFilesSafe(statsDir, "UserGameStatsSchema_*.bin"))
+            {
+                if (!TryParseSchemaAppId(Path.GetFileName(schemaPath), out uint appId) || RedistributableAppIds.Contains(appId))
+                {
+                    continue;
+                }
+
+                if (games.TryGetValue(appId, out var existing))
+                {
+                    existing.HasLocalSchema = true;
+                    if (existing.HasPlaceholderName)
+                    {
+                        string? schemaName = UserGameStatsSchemaParser.TryExtractGameName(schemaPath, appId);
+                        if (!string.IsNullOrWhiteSpace(schemaName))
+                        {
+                            existing.Name = schemaName;
+                            existing.HasPlaceholderName = false;
+                        }
+                    }
+                }
+                else
+                {
+                    string? schemaName = UserGameStatsSchemaParser.TryExtractGameName(schemaPath, appId);
+                    games[appId] = new MutableGame(appId)
+                    {
+                        Name = string.IsNullOrWhiteSpace(schemaName) ? $"App {appId}" : schemaName,
+                        HasPlaceholderName = string.IsNullOrWhiteSpace(schemaName),
+                        HasLocalSchema = true,
+                    };
+                }
+            }
+        }
+
+        return games.Values
+            .Select(g => new SteamGame(
+                AppId: g.AppId,
+                Name: g.Name,
+                IsInstalled: g.IsInstalled,
+                InstallPath: g.InstallPath,
+                LastPlayedUtc: g.LastPlayedUtc,
+                PlaytimeMinutes: g.PlaytimeMinutes,
+                SizeOnDiskBytes: g.SizeOnDiskBytes,
+                HasLocalSchema: g.HasLocalSchema))
+            .OrderByDescending(g => g.IsInstalled)
+            .ThenByDescending(g => g.LastPlayedUtc ?? DateTimeOffset.MinValue)
+            .ThenByDescending(g => g.PlaytimeMinutes)
+            .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(g => g.AppId)
+            .ToList();
+    }
+
+    public static IReadOnlyList<string> DiscoverLibraryRoots(string steamInstallPath)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var roots = new List<string>();
+
+        void AddRoot(string? candidate)
+        {
+            if (string.IsNullOrWhiteSpace(candidate))
+            {
+                return;
+            }
+            try
+            {
+                string full = Path.GetFullPath(candidate.Trim());
+                string normalized = Path.TrimEndingDirectorySeparator(full);
+                if (seen.Add(normalized))
+                {
+                    roots.Add(normalized);
+                }
+            }
+            catch
+            {
+                // Ignore malformed library path entries without dropping valid roots.
+            }
+        }
+
+        AddRoot(steamInstallPath);
+
+        string libraryFoldersPath = Path.Combine(steamInstallPath, "steamapps", "libraryfolders.vdf");
+        if (!File.Exists(libraryFoldersPath))
+        {
+            return roots;
+        }
+
+        try
+        {
+            var root = TextVdfParser.ParseFile(libraryFoldersPath);
+            var section = root.GetChild("libraryfolders") ?? root.Children.FirstOrDefault(c => c.IsSection);
+            if (section is null)
+            {
+                return roots;
+            }
+
+            foreach (var child in section.Children)
+            {
+                if (child.IsSection)
+                {
+                    AddRoot(child.GetChild("path")?.Value);
+                }
+                else if (int.TryParse(child.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out _) &&
+                         !string.IsNullOrWhiteSpace(child.Value))
+                {
+                    AddRoot(child.Value);
+                }
+            }
+        }
+        catch
+        {
+            // Keep primary Steam install path even if libraryfolders.vdf is malformed.
+        }
+
+        return roots;
+    }
+
+    private static void TryMergeManifest(string manifestPath, string steamAppsDir, Dictionary<uint, MutableGame> games)
+    {
+        try
+        {
+            var root = TextVdfParser.ParseFile(manifestPath);
+            var appState = root.GetChild("AppState") ?? root.Children.FirstOrDefault(c => c.IsSection);
+            if (appState is null)
+            {
+                return;
+            }
+
+            if (!uint.TryParse(appState.GetChild("appid")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint appId) ||
+                appId == 0 ||
+                RedistributableAppIds.Contains(appId))
+            {
+                return;
+            }
+
+            string name = appState.GetChild("name")?.Value?.Trim() ?? string.Empty;
+            string? installDir = appState.GetChild("installdir")?.Value?.Trim();
+            string? fullInstallPath = !string.IsNullOrWhiteSpace(installDir)
+                ? Path.Combine(steamAppsDir, "common", installDir)
+                : null;
+
+            DateTimeOffset? lastPlayed = TryParseUnixTimestamp(appState.GetChild("LastPlayed")?.Value);
+            long.TryParse(appState.GetChild("SizeOnDisk")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long sizeBytes);
+
+            if (!games.TryGetValue(appId, out var entry))
+            {
+                entry = new MutableGame(appId);
+                games[appId] = entry;
+            }
+
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                entry.Name = name;
+                entry.HasPlaceholderName = false;
+            }
+            else if (string.IsNullOrWhiteSpace(entry.Name))
+            {
+                entry.Name = $"App {appId}";
+                entry.HasPlaceholderName = true;
+            }
+
+            entry.IsInstalled = true;
+            entry.InstallPath = fullInstallPath;
+            entry.SizeOnDiskBytes = Math.Max(entry.SizeOnDiskBytes, sizeBytes);
+            if (lastPlayed is not null && (entry.LastPlayedUtc is null || lastPlayed > entry.LastPlayedUtc))
+            {
+                entry.LastPlayedUtc = lastPlayed;
+            }
+        }
+        catch
+        {
+            // Ignore individual corrupt ACF files so the rest of the library still loads.
+        }
+    }
+
+    private static IEnumerable<string> FindLocalConfigPaths(string steamInstallPath, uint activeUserId)
+    {
+        string userDataDir = Path.Combine(steamInstallPath, "userdata");
+        if (!Directory.Exists(userDataDir))
+        {
+            yield break;
+        }
+
+        if (activeUserId > 0)
+        {
+            string activePath = Path.Combine(userDataDir, activeUserId.ToString(CultureInfo.InvariantCulture), "config", "localconfig.vdf");
+            if (File.Exists(activePath))
+            {
+                yield return activePath;
+                yield break;
+            }
+        }
+
+        foreach (string userDir in Directory.EnumerateDirectories(userDataDir))
+        {
+            string candidate = Path.Combine(userDir, "config", "localconfig.vdf");
+            if (File.Exists(candidate))
+            {
+                yield return candidate;
+            }
+        }
+    }
+
+    private static void TryMergeLocalConfig(string localConfigPath, Dictionary<uint, MutableGame> games)
+    {
+        try
+        {
+            var root = TextVdfParser.ParseFile(localConfigPath);
+            var appsNode = root.FindByPath("UserLocalConfigStore", "Software", "Valve", "Steam", "apps")
+                ?? root.FindByPath("Software", "Valve", "Steam", "apps");
+            if (appsNode is null)
+            {
+                return;
+            }
+
+            foreach (var appNode in appsNode.Children)
+            {
+                if (!appNode.IsSection ||
+                    !uint.TryParse(appNode.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint appId) ||
+                    appId == 0 ||
+                    RedistributableAppIds.Contains(appId))
+                {
+                    continue;
+                }
+
+                DateTimeOffset? lastPlayed = TryParseUnixTimestamp(appNode.GetChild("LastPlayed")?.Value);
+                int.TryParse(appNode.GetChild("Playtime")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int playtime);
+
+                // Skip trivial non-played internal stubs unless installed/schema exists
+                if (lastPlayed is null && playtime <= 0 && !games.ContainsKey(appId))
+                {
+                    continue;
+                }
+
+                if (!games.TryGetValue(appId, out var entry))
+                {
+                    entry = new MutableGame(appId)
+                    {
+                        Name = $"App {appId}",
+                        HasPlaceholderName = true,
+                    };
+                    games[appId] = entry;
+                }
+
+                entry.PlaytimeMinutes = Math.Max(entry.PlaytimeMinutes, playtime);
+                if (lastPlayed is not null && (entry.LastPlayedUtc is null || lastPlayed > entry.LastPlayedUtc))
+                {
+                    entry.LastPlayedUtc = lastPlayed;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore unreadable or corrupt localconfig.vdf gracefully.
+        }
+    }
+
+    private static bool TryParseSchemaAppId(string fileName, out uint appId)
+    {
+        const string prefix = "UserGameStatsSchema_";
+        const string suffix = ".bin";
+        appId = 0;
+
+        if (!fileName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+            !fileName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        string digits = fileName[prefix.Length..^suffix.Length];
+        return uint.TryParse(digits, NumberStyles.Integer, CultureInfo.InvariantCulture, out appId) && appId > 0;
+    }
+
+    private static DateTimeOffset? TryParseUnixTimestamp(string? raw)
+    {
+        const long maxUnixSeconds = 253_402_300_799L; // 9999-12-31T23:59:59Z
+        if (long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out long seconds) &&
+            seconds > 0 &&
+            seconds <= maxUnixSeconds)
+        {
+            return DateTimeOffset.FromUnixTimeSeconds(seconds);
+        }
+        return null;
+    }
+
+    private static IEnumerable<string> EnumerateFilesSafe(string directory, string pattern)
+    {
+        try
+        {
+            return Directory.EnumerateFiles(directory, pattern).ToList();
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private sealed class MutableGame(uint appId)
+    {
+        public uint AppId { get; } = appId;
+        public string Name { get; set; } = string.Empty;
+        public bool HasPlaceholderName { get; set; } = true;
+        public bool IsInstalled { get; set; }
+        public string? InstallPath { get; set; }
+        public DateTimeOffset? LastPlayedUtc { get; set; }
+        public int PlaytimeMinutes { get; set; }
+        public long SizeOnDiskBytes { get; set; }
+        public bool HasLocalSchema { get; set; }
+    }
+}
