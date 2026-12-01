@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Publish Portable Tally.exe (win-x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore Tally.sln
+
+      - name: Run unit & integration tests
+        run: dotnet test Tally.sln -c Release --no-restore --verbosity normal
+
+      - name: Publish single-file win-x64 executable
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $version = $tag.TrimStart('v')
+          dotnet publish src/Tally.App/Tally.App.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=none `
+            -p:DebugSymbols=false `
+            -p:Version=$version `
+            -o dist
+
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "dist/Tally.exe")) {
+            throw "Expected dist/Tally.exe was not generated."
+          }
+          $hash = (Get-FileHash -Path "dist/Tally.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $dest = Join-Path (Resolve-Path "dist") "SHA256SUMS.txt"
+          [System.IO.File]::WriteAllText($dest, "$hash  Tally.exe`n", [System.Text.UTF8Encoding]::new($false))
+          Get-Content $dest
+
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $argsList = @(
+            "release", "create", $tag,
+            "dist/Tally.exe",
+            "dist/SHA256SUMS.txt",
+            "--title", "Tally $tag",
+            "--verify-tag",
+            "--generate-notes"
+          )
+          if ($tag -match '-') {
+            $argsList += "--prerelease"
+          }
+          & gh @argsList
