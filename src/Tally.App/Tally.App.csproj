@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <AssemblyName>Tally</AssemblyName>
+    <RootNamespace>Tally.App</RootNamespace>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <StartupObject>Tally.App.Program</StartupObject>
+    <ApplicationIcon>..\..\assets\tally.ico</ApplicationIcon>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <Product>Tally</Product>
+    <Description>Minimalist FOSS Steam Achievement Manager and Pure Local Multi-Game Idler</Description>
+    <Version>0.1.0</Version>
+    <Authors>Tally Contributors</Authors>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Prevent WinForms/GDI implicit usings from colliding with WPF types -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tally.Core\Tally.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="..\..\assets\tally.ico" Link="Assets\tally.ico" />
+    <Resource Include="..\..\assets\tally-64.png" Link="Assets\tally-64.png" />
+    <EmbeddedResource Include="..\..\assets\tally.ico" LogicalName="Tally.App.Assets.tally.ico" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,40 @@
+# Build & IDE artifacts
+bin/
+obj/
+.vs/
+.vscode/
+.idea/
+dist/
+publish/
+out/
+TestResults/
+*.pdb
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.log
+*.nupkg
+*.snupkg
+*.cache
+.DS_Store
+Thumbs.db
+
+# Python icon generator / temporary caches
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+steam_appid.txt
+
+# Valve / Steam binaries and local cache files (never commit proprietary binaries)
+steamclient*.dll
+steam_api*.dll
+tier0_s*.dll
+vstdlib_s*.dll
+GameOverlayRenderer*.dll
+crashhandler*.dll
+*.vdf
+*.acf
+UserGameStatsSchema_*.bin
+!src/Tally.Tests/Fixtures/**
