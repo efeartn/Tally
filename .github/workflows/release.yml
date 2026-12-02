@@ -122,15 +122,52 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $tag = "${{ github.ref_name }}"
+          $version = $tag.TrimStart('v')
+          $notesPath = Join-Path (Resolve-Path "dist") "RELEASE_NOTES.md"
+          $useNotesFile = $false
+
+          if (Test-Path "CHANGELOG.md") {
+            $changelog = Get-Content -Raw -Path "CHANGELOG.md"
+            $escapedVer = [regex]::Escape($version)
+            $pattern = "(?ms)^## \[$escapedVer\][^\r\n]*\r?\n(.*?)(?=^## \[|\r?\n\[[^\]]+\]:\s*https?://|\z)"
+            $match = [regex]::Match($changelog, $pattern)
+            if ($match.Success) {
+              $section = ($match.Groups[1].Value.Trim() -replace "(?ms)\r?\n---\s*$", "").Trim()
+              if (-not [string]::IsNullOrWhiteSpace($section)) {
+                $shaLines = Get-Content -Path "dist/SHA256SUMS.txt"
+                $parts = @(
+                  $section,
+                  "",
+                  "### SHA-256 Checksums",
+                  '```text',
+                  ($shaLines -join "`n"),
+                  '```'
+                )
+                $linkMatch = [regex]::Match($changelog, "(?m)^\[$escapedVer\]:\s*(\S+)")
+                if ($linkMatch.Success) {
+                  $parts += ""
+                  $parts += "**Full Changelog**: $($linkMatch.Groups[1].Value)"
+                }
+                [System.IO.File]::WriteAllText($notesPath, (($parts -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
+                $useNotesFile = $true
+              }
+            }
+          }
+
           $argsList = @(
             "release", "create", $tag,
             "dist/Tally-Setup-win-x64.exe",
             "dist/Tally-Portable-win-x64.exe",
             "dist/SHA256SUMS.txt",
             "--title", "Tally $tag",
-            "--verify-tag",
-            "--generate-notes"
+            "--verify-tag"
           )
+          if ($useNotesFile) {
+            $argsList += @("--notes-file", $notesPath)
+          }
+          else {
+            $argsList += "--generate-notes"
+          }
           if ($tag -match '-') {
             $argsList += "--prerelease"
           }
