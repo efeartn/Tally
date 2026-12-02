@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   release:
-    name: Publish Portable Tally.exe (win-x64)
+    name: Build & Publish Setup + Portable (win-x64)
     runs-on: windows-latest
 
     steps:
@@ -28,11 +28,14 @@ jobs:
       - name: Run unit & integration tests
         run: dotnet test Tally.sln -c Release --no-restore --verbosity normal
 
-      - name: Publish single-file win-x64 executable
+      - name: Publish Portable single-file executable
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           $tag = "${{ github.ref_name }}"
           $version = $tag.TrimStart('v')
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
           dotnet publish src/Tally.App/Tally.App.csproj `
             -c Release `
             -r win-x64 `
@@ -42,17 +45,73 @@ jobs:
             -p:DebugType=none `
             -p:DebugSymbols=false `
             -p:Version=$version `
-            -o dist
+            -o dist/portable-stage
+
+          Copy-Item -LiteralPath "dist/portable-stage/Tally.exe" -Destination "dist/Tally-Portable-win-x64.exe" -Force
+
+      - name: Publish Setup payload & build Inno Setup installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tag = "${{ github.ref_name }}"
+          $version = $tag.TrimStart('v')
+          dotnet publish src/Tally.App/Tally.App.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=false `
+            -p:DebugType=none `
+            -p:DebugSymbols=false `
+            -p:Version=$version `
+            -o dist/setup-payload
+
+          # Marker file tells Tally's built-in updater that this is a Setup installation.
+          $markerPath = Join-Path (Resolve-Path "dist/setup-payload") ".installed"
+          [System.IO.File]::WriteAllText($markerPath, "setup-$tag`n", [System.Text.UTF8Encoding]::new($false))
+
+          function Find-Iscc {
+            $candidates = @(
+              (Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue),
+              "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+              "C:\Program Files\Inno Setup 6\ISCC.exe",
+              "C:\ProgramData\chocolatey\bin\ISCC.exe"
+            ) | Where-Object { $_ -and (Test-Path $_) }
+            return ($candidates | Select-Object -First 1)
+          }
+
+          $iscc = Find-Iscc
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = Find-Iscc
+          }
+          if (-not $iscc) {
+            throw "Inno Setup compiler (ISCC.exe) not found."
+          }
+
+          $sourceDir = (Resolve-Path "dist/setup-payload").Path
+          $outputDir = (Resolve-Path "dist").Path
+          & $iscc "/DMyAppVersion=$version" "/DSourceDir=$sourceDir" "/DOutputDir=$outputDir" "installer/Tally.iss"
 
       - name: Generate SHA256SUMS.txt
         shell: pwsh
         run: |
-          if (-not (Test-Path "dist/Tally.exe")) {
-            throw "Expected dist/Tally.exe was not generated."
+          $ErrorActionPreference = 'Stop'
+          $artifacts = @(
+            "Tally-Setup-win-x64.exe",
+            "Tally-Portable-win-x64.exe"
+          )
+          $lines = New-Object System.Collections.Generic.List[string]
+          foreach ($name in $artifacts) {
+            $path = Join-Path "dist" $name
+            if (-not (Test-Path $path)) {
+              throw "Expected artifact $path was not generated."
+            }
+            $hash = (Get-FileHash -Path $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            $lines.Add("$hash  $name")
           }
-          $hash = (Get-FileHash -Path "dist/Tally.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
           $dest = Join-Path (Resolve-Path "dist") "SHA256SUMS.txt"
-          [System.IO.File]::WriteAllText($dest, "$hash  Tally.exe`n", [System.Text.UTF8Encoding]::new($false))
+          [System.IO.File]::WriteAllText($dest, (($lines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
           Get-Content $dest
 
       - name: Create GitHub Release
@@ -60,10 +119,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           $tag = "${{ github.ref_name }}"
           $argsList = @(
             "release", "create", $tag,
-            "dist/Tally.exe",
+            "dist/Tally-Setup-win-x64.exe",
+            "dist/Tally-Portable-win-x64.exe",
             "dist/SHA256SUMS.txt",
             "--title", "Tally $tag",
             "--verify-tag",
