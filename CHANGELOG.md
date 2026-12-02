@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.2.1] - 2026-12-02
+
+Fixes missing game cover artwork and achievement icons, expands in-place local Steam header resolution, and adds UI search, sorting, and interaction refinements.
+
+### Fixed
+- **Game Covers & Achievement Icons Not Rendering (`BitmapImageCache`):** Removed incompatible `BitmapCreateOptions.IgnoreImageCache` from stream-loaded `BitmapImage` decoding, which caused `EndInit()` to throw `ArgumentNullException("key")` and blank out all game headers and achievement icons in `v0.2.0`.
+- **Modern Nested Steam Header Resolution (`LocalArtworkCacheService`):** Now resolves exact hashed `librarycache/<appId>/<hash>/header.jpg` paths and scans 1-level hashed `librarycache` subdirectories for `header.jpg` / `library_header.jpg` in-place (with traversal protection), plus adds Fastly CDN fallback for achievement icons.
+- **Manager Cleanup on Failed Game Load:** Resets stale `_activeManagerAppId` pins when opening an unowned/unavailable AppID fails.
+
+### Improved
+- **UI & UX Polish:** Added Library sorting (`Recent`, `A–Z`, `Hours`), filter match status counts (`Showing X of Y entries`), Stats tab search bar, inline `×` clear buttons across search boxes, `Ctrl+F` search focus shortcut, clickable Steam status refresh pill, double-click achievement row toggling, crisp hover borders, darker top gradient scrims on cover tiles, and `Browse Games` / `Quick Switcher` actions in the Idler empty state.
+- **HiDPI Decode Crispness:** Increased `BitmapImageCache` decode widths to `320px` (headers) and `64px` (icons).
+
+---
+
 ## [0.2.0] - 2026-12-02
 
 A ground-up quality, reliability, and performance overhaul focused on real Steam game titles, a lighter SAM-inspired dark UI, built-in verified auto-updates, and dual Setup + Portable releases.
@@ -39,5 +54,6 @@ Initial public open-source release of **Tally** (**GNU GPLv3**).
 - **Achievement & Stats Manager:** Search, filters, Reveal Hidden, Unlock All / Lock All / Reset Stats, dirty-state staging with Commit/Discard, numeric stat editor, and `Ctrl+K` quick switcher.
 - **Multi-Game Idler & Safety Guard:** Idle up to 32 apps concurrently with live elapsed timers, auto-stop timers, System Tray controls, running-game/VAC guard, and automated CI + GitHub Release pipeline.
 
+[0.2.1]: https://github.com/efeartn/Tally/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/efeartn/Tally/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/efeartn/Tally/releases/tag/v0.1.0

@@ -78,7 +78,7 @@ public interface IGameProcessGuard
 public interface IArtworkCacheService
 {
     string CacheDirectory { get; }
-    string? TryGetLocalHeaderPath(uint appId, string? steamInstallPath);
+    string? TryGetLocalHeaderPath(uint appId, string? steamInstallPath, string? headerImageAsset = null);
     Task<string?> GetGameHeaderPathAsync(
         uint appId,
         string? steamInstallPath,

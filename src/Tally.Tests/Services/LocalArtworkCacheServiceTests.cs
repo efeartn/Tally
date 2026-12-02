@@ -53,6 +53,35 @@ public sealed class LocalArtworkCacheServiceTests : IDisposable
     }
 
     [Fact]
+    public void TryGetLocalHeaderPath_ResolvesNestedHashedSubdirectoriesInPlace_AndRejectsTraversal()
+    {
+        string steamDir = Path.Combine(_rootDir, "SteamNested");
+        string cacheDir = Path.Combine(_rootDir, "TallyCacheNested");
+
+        // Case 1: Exact hashed headerImageAsset (like CS2 730)
+        string cs2NestedDir = Path.Combine(steamDir, "appcache", "librarycache", "730", "162664aa5da85f418105350c5d67ca565f6c3713");
+        Directory.CreateDirectory(cs2NestedDir);
+        string cs2Header = Path.Combine(cs2NestedDir, "header.jpg");
+        File.WriteAllBytes(cs2Header, [0xFF, 0xD8, 0xFF, 0xE0]);
+
+        // Case 2: Nested library_header.jpg without headerImageAsset hint (like Dota 2 570)
+        string dotaNestedDir = Path.Combine(steamDir, "appcache", "librarycache", "570", "28eb58fc342d94bf8655812ce01a8a6527a5f453");
+        Directory.CreateDirectory(dotaNestedDir);
+        string dotaHeader = Path.Combine(dotaNestedDir, "library_header.jpg");
+        File.WriteAllBytes(dotaHeader, [0xFF, 0xD8, 0xFF, 0xE0]);
+
+        // Secret file outside app directory for traversal test
+        string outsideFile = Path.Combine(steamDir, "appcache", "secret.jpg");
+        File.WriteAllBytes(outsideFile, [0xFF, 0xD8, 0xFF, 0xE0]);
+
+        using var service = new LocalArtworkCacheService(cacheDir);
+
+        Assert.Equal(cs2Header, service.TryGetLocalHeaderPath(730, steamDir, "162664aa5da85f418105350c5d67ca565f6c3713/header.jpg"));
+        Assert.Equal(dotaHeader, service.TryGetLocalHeaderPath(570, steamDir));
+        Assert.Null(service.TryGetLocalHeaderPath(999999, steamDir, "../../secret.jpg"));
+    }
+
+    [Fact]
     public async Task GetGameHeaderPathAsync_UsesModernHashedCdnAssetPathFirst()
     {
         string cacheDir = Path.Combine(_rootDir, "TallyCacheHashed");

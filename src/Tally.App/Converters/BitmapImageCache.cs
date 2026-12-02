@@ -5,12 +5,12 @@ namespace Tally.App.Converters;
 
 /// <summary>
 /// Thread-safe bounded LRU cache of frozen, pre-scaled BitmapImage instances to keep WPF memory low
-/// and scrolling smooth without leaking into WPF's static ImagingCache or failing on '#'/'?' paths.
+/// and scrolling smooth without failing on '#'/'?' paths.
 /// </summary>
 public sealed class BitmapImageCache
 {
-    public static BitmapImageCache Headers { get; } = new(maxEntries: 220, decodePixelWidth: 240);
-    public static BitmapImageCache Icons { get; } = new(maxEntries: 320, decodePixelWidth: 48);
+    public static BitmapImageCache Headers { get; } = new(maxEntries: 220, decodePixelWidth: 320);
+    public static BitmapImageCache Icons { get; } = new(maxEntries: 320, decodePixelWidth: 64);
 
     private readonly int _maxEntries;
     private readonly int _decodePixelWidth;
@@ -95,7 +95,7 @@ public sealed class BitmapImageCache
             var bmp = new BitmapImage();
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile | BitmapCreateOptions.IgnoreImageCache;
+            bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
             if (decodePixelWidth > 0)
             {
                 bmp.DecodePixelWidth = decodePixelWidth;

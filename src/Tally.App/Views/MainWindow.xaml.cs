@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using Tally.App.Platform.Windows;
 using Tally.App.ViewModels;
 
@@ -29,6 +31,33 @@ public partial class MainWindow : Window
         base.OnSourceInitialized(e);
         EnableImmersiveDarkTitlebar();
         _viewModel.UpdateViewportWidth(ActualWidth);
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.F && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            if (!_viewModel.IsQuickSwitcherOpen && !_viewModel.IsUpdateModalOpen && !_viewModel.IsResetConfirmationOpen)
+            {
+                TextBox? target = _viewModel.ActiveSection switch
+                {
+                    AppSection.Library => LibrarySearchBox,
+                    AppSection.Achievements when _viewModel.ManagerSubTab == ManagerSubTabKind.Stats => StatsSearchBox,
+                    AppSection.Achievements => AchievementSearchBox,
+                    _ => null,
+                };
+
+                if (target is not null && target.IsVisible)
+                {
+                    target.Focus();
+                    target.SelectAll();
+                    e.Handled = true;
+                    return;
+                }
+            }
+        }
+
+        base.OnPreviewKeyDown(e);
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -116,10 +145,36 @@ public partial class MainWindow : Window
 
     private void OnGameTileMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: GameItemViewModel game })
+        if (sender is FrameworkElement { DataContext: GameItemViewModel game } &&
+            !(e.OriginalSource is DependencyObject dep && FindAncestor<System.Windows.Controls.Button>(dep) is not null))
         {
             _viewModel.OpenGameForManagementCommand.Execute(game.AppId);
         }
+    }
+
+    private void OnAchievementRowMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2 &&
+            sender is FrameworkElement { DataContext: AchievementItemViewModel ach } &&
+            e.OriginalSource is DependencyObject dep &&
+            FindAncestor<CheckBox>(dep) is null)
+        {
+            _viewModel.ToggleAchievementItemCommand.Execute(ach);
+            e.Handled = true;
+        }
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        while (current is not null)
+        {
+            if (current is T match)
+            {
+                return match;
+            }
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return null;
     }
 
     private void OnQuickSwitcherKeyDown(object sender, KeyEventArgs e)

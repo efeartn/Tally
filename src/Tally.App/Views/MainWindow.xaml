@@ -144,14 +144,12 @@
                         </Button.Content>
                     </Button>
 
-                    <!-- Compact Steam Status Pill -->
-                    <Border Margin="0,0,6,0"
-                            Background="{StaticResource BgSurfaceBrush}"
-                            BorderBrush="{StaticResource BorderSubtleBrush}"
-                            BorderThickness="1"
-                            CornerRadius="6"
+                    <!-- Compact Steam Status Pill (Clickable Refresh) -->
+                    <Button Margin="0,0,6,0"
                             Padding="9,4"
-                            VerticalAlignment="Center">
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Command="{Binding RefreshSteamAndLibraryCommand}"
+                            ToolTip="Click to re-check Steam client status &amp; refresh library (F5)">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse Width="7" Height="7" VerticalAlignment="Center">
                                 <Ellipse.Style>
@@ -170,7 +168,7 @@
                                        FontSize="11.5"
                                        Foreground="{StaticResource TextSecondaryBrush}" />
                         </StackPanel>
-                    </Border>
+                    </Button>
 
                     <!-- Minimize to Tray -->
                     <Button Content="Tray"
@@ -270,13 +268,25 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- Search + Count -->
+                    <!-- Search + Clear -->
                     <Grid Grid.Column="0" Margin="0,0,10,0">
-                        <TextBox Style="{StaticResource DarkTextBoxStyle}"
-                                 Padding="10,6"
+                        <TextBox x:Name="LibrarySearchBox"
+                                 Style="{StaticResource DarkTextBoxStyle}"
+                                 Padding="10,6,28,6"
                                  FontSize="12.5"
-                                 Tag="Search games or AppID... (Ctrl+K)"
+                                 Tag="Search games or AppID... (Ctrl+F / Ctrl+K)"
                                  Text="{Binding LibrarySearchQuery, UpdateSourceTrigger=PropertyChanged}" />
+                        <Button Content="×"
+                                Width="24" Height="24"
+                                Padding="0"
+                                Margin="0,0,4,0"
+                                FontSize="14"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource GhostButtonStyle}"
+                                Command="{Binding ClearLibrarySearchCommand}"
+                                Visibility="{Binding LibrarySearchQuery, Converter={StaticResource HasValueToVis}}"
+                                ToolTip="Clear search" />
                     </Grid>
 
                     <!-- Filter Pills -->
@@ -356,16 +366,41 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <!-- Subtle Library Meta Line -->
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="18,0,18,6">
-                        <TextBlock Text="{Binding LibrarySummaryText}"
-                                   FontSize="11.5"
-                                   Foreground="{StaticResource TextMutedBrush}" />
-                        <TextBlock Text=" · Syncing Steam names..."
-                                   FontSize="11.5"
-                                   Foreground="{StaticResource AccentHoverBrush}"
-                                   Visibility="{Binding IsResolvingMetadata, Converter={StaticResource BoolToVis}}" />
-                    </StackPanel>
+                    <!-- Subtle Library Meta Line + Sort Pills -->
+                    <Grid Grid.Row="0" Margin="18,0,16,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding LibraryFilterStatusText}"
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource TextMutedBrush}" />
+                            <TextBlock Text=" · Syncing Steam names..."
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource AccentHoverBrush}"
+                                       Visibility="{Binding IsResolvingMetadata, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Sort:" FontSize="11" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <Border Background="{StaticResource BgSurfaceBrush}"
+                                    BorderBrush="{StaticResource BorderSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="2">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource PillFilterRadioStyle}" Padding="8,3" FontSize="11" GroupName="LibSort" Content="Recent"
+                                                 IsChecked="{Binding LibrarySort, Converter={StaticResource EnumEquals}, ConverterParameter=Default, Mode=TwoWay}" />
+                                    <RadioButton Style="{StaticResource PillFilterRadioStyle}" Padding="8,3" FontSize="11" GroupName="LibSort" Content="A–Z"
+                                                 IsChecked="{Binding LibrarySort, Converter={StaticResource EnumEquals}, ConverterParameter=Name, Mode=TwoWay}" />
+                                    <RadioButton Style="{StaticResource PillFilterRadioStyle}" Padding="8,3" FontSize="11" GroupName="LibSort" Content="Hours"
+                                                 IsChecked="{Binding LibrarySort, Converter={StaticResource EnumEquals}, ConverterParameter=Playtime, Mode=TwoWay}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
 
                     <!-- MODE A: VIRTUALIZED COVER GRID -->
                     <ListBox Grid.Row="1"
@@ -396,7 +431,7 @@
                                                     MouseLeftButtonDown="OnGameTileMouseLeftButtonDown">
                                                 <Grid>
                                                     <Grid.RowDefinitions>
-                                                        <RowDefinition Height="106" />
+                                                        <RowDefinition Height="116" />
                                                         <RowDefinition Height="Auto" />
                                                     </Grid.RowDefinitions>
 
@@ -412,10 +447,23 @@
                                                                        Foreground="{StaticResource TextMutedBrush}"
                                                                        HorizontalAlignment="Center"
                                                                        VerticalAlignment="Center"
-                                                                       Opacity="0.65" />
+                                                                       Opacity="0.65"
+                                                                       Visibility="{Binding HeaderImagePath, Converter={StaticResource EmptyToVis}}" />
                                                             <Image Source="{Binding HeaderImagePath, Converter={StaticResource PathToImage}, ConverterParameter=Header}"
                                                                    Stretch="UniformToFill"
-                                                                   RenderOptions.BitmapScalingMode="Linear" />
+                                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+
+                                                            <!-- Top Gradient Scrim for legible badges -->
+                                                            <Border Height="34"
+                                                                    VerticalAlignment="Top"
+                                                                    IsHitTestVisible="False">
+                                                                <Border.Background>
+                                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                                        <GradientStop Color="#990B0D10" Offset="0" />
+                                                                        <GradientStop Color="#000B0D10" Offset="1" />
+                                                                    </LinearGradientBrush>
+                                                                </Border.Background>
+                                                            </Border>
 
                                                             <!-- Top-Left Status Badges -->
                                                             <StackPanel Orientation="Horizontal"
@@ -793,13 +841,25 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <TextBox Grid.Column="0"
-                                 Margin="0,0,8,0"
-                                 Padding="10,6"
-                                 FontSize="12.5"
-                                 Style="{StaticResource DarkTextBoxStyle}"
-                                 Tag="Filter achievements..."
-                                 Text="{Binding AchievementSearchQuery, UpdateSourceTrigger=PropertyChanged}" />
+                        <Grid Grid.Column="0" Margin="0,0,8,0">
+                            <TextBox x:Name="AchievementSearchBox"
+                                     Padding="10,6,28,6"
+                                     FontSize="12.5"
+                                     Style="{StaticResource DarkTextBoxStyle}"
+                                     Tag="Filter achievements... (Ctrl+F)"
+                                     Text="{Binding AchievementSearchQuery, UpdateSourceTrigger=PropertyChanged}" />
+                            <Button Content="×"
+                                    Width="24" Height="24"
+                                    Padding="0"
+                                    Margin="0,0,4,0"
+                                    FontSize="14"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource GhostButtonStyle}"
+                                    Command="{Binding ClearAchievementSearchCommand}"
+                                    Visibility="{Binding AchievementSearchQuery, Converter={StaticResource HasValueToVis}}"
+                                    ToolTip="Clear achievement search" />
+                        </Grid>
 
                         <Border Grid.Column="1"
                                 Background="{StaticResource BgSurfaceBrush}"
@@ -824,7 +884,7 @@
                                   Margin="0,0,10,0"
                                   Style="{StaticResource MinimalToggleSwitchStyle}"
                                   IsChecked="{Binding RevealHiddenAchievements, Mode=TwoWay}">
-                            <TextBlock Text="Hidden" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock Text="Reveal Hidden" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
                         </CheckBox>
 
                         <StackPanel Grid.Column="3" Orientation="Horizontal">
@@ -847,185 +907,267 @@
                                        HorizontalAlignment="Center" />
                         </StackPanel>
 
-                        <!-- Achievements Virtualized List -->
+                        <!-- Achievements Virtualized List & Empty States -->
                         <Grid Visibility="{Binding IsLoadingGame, Converter={StaticResource InverseBoolToVis}}">
-                            <ListBox ItemsSource="{Binding FilteredAchievements}"
-                                     ItemContainerStyle="{StaticResource FlatListBoxItemStyle}"
-                                     Background="Transparent"
-                                     BorderThickness="0"
-                                     Padding="16,0,16,10"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                     ScrollViewer.CanContentScroll="True"
-                                     VirtualizingPanel.IsVirtualizing="True"
-                                     VirtualizingPanel.VirtualizationMode="Recycling"
-                                     VirtualizingPanel.ScrollUnit="Pixel"
-                                     Visibility="{Binding ManagerSubTab, Converter={StaticResource EnumToVis}, ConverterParameter=Achievements}">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Margin="0,0,0,5"
-                                                Padding="10,8"
-                                                CornerRadius="7"
-                                                BorderThickness="1">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
-                                                    <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsDirty}" Value="True">
-                                                            <Setter Property="Background" Value="{StaticResource AccentSubtleBrush}" />
-                                                            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="42" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
+                            <Grid Visibility="{Binding ManagerSubTab, Converter={StaticResource EnumToVis}, ConverterParameter=Achievements}">
+                                <ListBox ItemsSource="{Binding FilteredAchievements}"
+                                         ItemContainerStyle="{StaticResource FlatListBoxItemStyle}"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         Padding="16,0,16,10"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         ScrollViewer.CanContentScroll="True"
+                                         VirtualizingPanel.IsVirtualizing="True"
+                                         VirtualizingPanel.VirtualizationMode="Recycling"
+                                         VirtualizingPanel.ScrollUnit="Pixel">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="0,0,0,5"
+                                                    Padding="10,8"
+                                                    Style="{StaticResource AchievementRowBorderStyle}"
+                                                    MouseLeftButtonDown="OnAchievementRowMouseDown">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="42" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
 
-                                                <Border Grid.Column="0"
-                                                        Width="40" Height="40"
-                                                        CornerRadius="5"
-                                                        ClipToBounds="True"
-                                                        Background="{StaticResource BgElevatedBrush}"
-                                                        BorderBrush="{StaticResource BorderSubtleBrush}"
-                                                        BorderThickness="1">
-                                                    <Image Source="{Binding CurrentIconPath, Converter={StaticResource PathToImage}, ConverterParameter=Icon}"
-                                                           Stretch="UniformToFill"
-                                                           RenderOptions.BitmapScalingMode="Linear" />
-                                                </Border>
+                                                    <Border Grid.Column="0"
+                                                            Width="40" Height="40"
+                                                            CornerRadius="5"
+                                                            ClipToBounds="True"
+                                                            Background="{StaticResource BgElevatedBrush}"
+                                                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                                                            BorderThickness="1">
+                                                        <Image Source="{Binding CurrentIconPath, Converter={StaticResource PathToImage}, ConverterParameter=Icon}"
+                                                               Stretch="UniformToFill"
+                                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                                    </Border>
 
-                                                <StackPanel Grid.Column="1" Margin="11,0,12,0" VerticalAlignment="Center">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="{Binding DisplayTitle}"
-                                                                   FontSize="13"
-                                                                   FontWeight="SemiBold"
-                                                                   Foreground="{StaticResource TextPrimaryBrush}" />
-                                                        <Border Margin="7,0,0,0"
-                                                                Background="{StaticResource BgElevatedBrush}"
-                                                                CornerRadius="3"
-                                                                Padding="5,1"
-                                                                VerticalAlignment="Center"
-                                                                Visibility="{Binding IsHidden, Converter={StaticResource BoolToVis}}">
-                                                            <TextBlock Text="Hidden" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}" />
-                                                        </Border>
-                                                        <Border Margin="6,0,0,0"
-                                                                Background="{StaticResource AmberSubtleBrush}"
-                                                                CornerRadius="3"
-                                                                Padding="5,1"
-                                                                VerticalAlignment="Center"
-                                                                Visibility="{Binding IsProtected, Converter={StaticResource BoolToVis}}">
-                                                            <TextBlock Text="Protected" FontSize="9.5" Foreground="{StaticResource AmberBrush}" />
-                                                        </Border>
-                                                        <Border Margin="6,0,0,0"
-                                                                Background="{StaticResource AccentBrush}"
-                                                                CornerRadius="3"
-                                                                Padding="5,1"
-                                                                VerticalAlignment="Center"
-                                                                Visibility="{Binding PendingActionBadge, Converter={StaticResource HasValueToVis}}">
-                                                            <TextBlock Text="{Binding PendingActionBadge}" FontSize="9.5" FontWeight="SemiBold" Foreground="#FFFFFF" />
-                                                        </Border>
+                                                    <StackPanel Grid.Column="1" Margin="11,0,12,0" VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding DisplayTitle}"
+                                                                       FontSize="13"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{StaticResource TextPrimaryBrush}" />
+                                                            <Border Margin="7,0,0,0"
+                                                                    Background="{StaticResource BgElevatedBrush}"
+                                                                    CornerRadius="3"
+                                                                    Padding="5,1"
+                                                                    VerticalAlignment="Center"
+                                                                    Visibility="{Binding IsHidden, Converter={StaticResource BoolToVis}}">
+                                                                <TextBlock Text="Hidden" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}" />
+                                                            </Border>
+                                                            <Border Margin="6,0,0,0"
+                                                                    Background="{StaticResource AmberSubtleBrush}"
+                                                                    CornerRadius="3"
+                                                                    Padding="5,1"
+                                                                    VerticalAlignment="Center"
+                                                                    Visibility="{Binding IsProtected, Converter={StaticResource BoolToVis}}">
+                                                                <TextBlock Text="Protected" FontSize="9.5" Foreground="{StaticResource AmberBrush}" />
+                                                            </Border>
+                                                            <Border Margin="6,0,0,0"
+                                                                    Background="{StaticResource AccentBrush}"
+                                                                    CornerRadius="3"
+                                                                    Padding="5,1"
+                                                                    VerticalAlignment="Center"
+                                                                    Visibility="{Binding PendingActionBadge, Converter={StaticResource HasValueToVis}}">
+                                                                <TextBlock Text="{Binding PendingActionBadge}" FontSize="9.5" FontWeight="SemiBold" Foreground="#FFFFFF" />
+                                                            </Border>
+                                                        </StackPanel>
+
+                                                        <TextBlock Text="{Binding DisplayDescription}"
+                                                                   Margin="0,2,0,0"
+                                                                   FontSize="11.5"
+                                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                                   TextWrapping="Wrap" />
+
+                                                        <TextBlock Text="{Binding UnlockTimeText}"
+                                                                   Margin="0,2,0,0"
+                                                                   FontSize="10.5"
+                                                                   Foreground="{StaticResource TextMutedBrush}"
+                                                                   Visibility="{Binding UnlockTimeText, Converter={StaticResource HasValueToVis}}" />
                                                     </StackPanel>
 
-                                                    <TextBlock Text="{Binding DisplayDescription}"
-                                                               Margin="0,2,0,0"
-                                                               FontSize="11.5"
-                                                               Foreground="{StaticResource TextSecondaryBrush}"
-                                                               TextWrapping="Wrap" />
+                                                    <CheckBox Grid.Column="2"
+                                                              VerticalAlignment="Center"
+                                                              Style="{StaticResource MinimalToggleSwitchStyle}"
+                                                              IsChecked="{Binding IsAchieved, Mode=TwoWay}"
+                                                              IsEnabled="{Binding IsEditable}" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
 
-                                                    <TextBlock Text="{Binding UnlockTimeText}"
-                                                               Margin="0,2,0,0"
-                                                               FontSize="10.5"
-                                                               Foreground="{StaticResource TextMutedBrush}"
-                                                               Visibility="{Binding UnlockTimeText, Converter={StaticResource HasValueToVis}}" />
-                                                </StackPanel>
+                                <!-- Empty: Game has 0 achievements -->
+                                <StackPanel HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Visibility="{Binding HasAnyAchievements, Converter={StaticResource InverseBoolToVis}}">
+                                    <TextBlock Text="No achievements for this AppID"
+                                               FontSize="14.5"
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Center" />
+                                    <TextBlock Text="This title does not define any Steam achievements."
+                                               Margin="0,4,0,0"
+                                               FontSize="12"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               HorizontalAlignment="Center" />
+                                </StackPanel>
 
-                                                <CheckBox Grid.Column="2"
-                                                          VerticalAlignment="Center"
-                                                          Style="{StaticResource MinimalToggleSwitchStyle}"
-                                                          IsChecked="{Binding IsAchieved, Mode=TwoWay}"
-                                                          IsEnabled="{Binding IsEditable}" />
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
+                                <!-- Empty: Filter/search matched nothing -->
+                                <StackPanel HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Visibility="{Binding HasFilteredAchievementsEmpty, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="No matching achievements"
+                                               FontSize="14.5"
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Center" />
+                                    <TextBlock Text="Try clearing the search query or switching to the All filter."
+                                               Margin="0,4,0,12"
+                                               FontSize="12"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               HorizontalAlignment="Center" />
+                                    <Button Content="Reset Filter"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            HorizontalAlignment="Center"
+                                            Command="{Binding ClearAchievementSearchCommand}" />
+                                </StackPanel>
+                            </Grid>
 
-                            <!-- Stats Editor Virtualized List -->
-                            <ListBox ItemsSource="{Binding FilteredStats}"
-                                     ItemContainerStyle="{StaticResource FlatListBoxItemStyle}"
-                                     Background="Transparent"
-                                     BorderThickness="0"
-                                     Padding="16,0,16,10"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                     ScrollViewer.CanContentScroll="True"
-                                     VirtualizingPanel.IsVirtualizing="True"
-                                     VirtualizingPanel.VirtualizationMode="Recycling"
-                                     VirtualizingPanel.ScrollUnit="Pixel"
-                                     Visibility="{Binding ManagerSubTab, Converter={StaticResource EnumToVis}, ConverterParameter=Stats}">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Margin="0,0,0,5"
-                                                Padding="12,9"
-                                                CornerRadius="7"
-                                                BorderThickness="1">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
-                                                    <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsDirty}" Value="True">
-                                                            <Setter Property="Background" Value="{StaticResource AccentSubtleBrush}" />
-                                                            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <Border Background="{StaticResource BgElevatedBrush}"
-                                                                CornerRadius="3"
-                                                                Padding="5,1"
-                                                                Margin="0,0,7,0"
-                                                                VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding KindLabel}" FontSize="9.5" FontFamily="Consolas" Foreground="{StaticResource TextSecondaryBrush}" />
-                                                        </Border>
-                                                        <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold" />
+                            <!-- Stats Editor Search + Virtualized List & Empty States -->
+                            <Grid Visibility="{Binding ManagerSubTab, Converter={StaticResource EnumToVis}, ConverterParameter=Stats}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0" Margin="16,0,16,8">
+                                    <TextBox x:Name="StatsSearchBox"
+                                             Padding="10,6,28,6"
+                                             FontSize="12.5"
+                                             Style="{StaticResource DarkTextBoxStyle}"
+                                             Tag="Filter stats by display name or API key... (Ctrl+F)"
+                                             Text="{Binding StatsSearchQuery, UpdateSourceTrigger=PropertyChanged}" />
+                                    <Button Content="×"
+                                            Width="24" Height="24"
+                                            Padding="0"
+                                            Margin="0,0,4,0"
+                                            FontSize="14"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Center"
+                                            Style="{StaticResource GhostButtonStyle}"
+                                            Command="{Binding ClearStatsSearchCommand}"
+                                            Visibility="{Binding StatsSearchQuery, Converter={StaticResource HasValueToVis}}"
+                                            ToolTip="Clear stats search" />
+                                </Grid>
+
+                                <ListBox Grid.Row="1"
+                                         ItemsSource="{Binding FilteredStats}"
+                                         ItemContainerStyle="{StaticResource FlatListBoxItemStyle}"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         Padding="16,0,16,10"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         ScrollViewer.CanContentScroll="True"
+                                         VirtualizingPanel.IsVirtualizing="True"
+                                         VirtualizingPanel.VirtualizationMode="Recycling"
+                                         VirtualizingPanel.ScrollUnit="Pixel">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="0,0,0,5"
+                                                    Padding="12,9"
+                                                    CornerRadius="7"
+                                                    BorderThickness="1">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsDirty}" Value="True">
+                                                                <Setter Property="Background" Value="{StaticResource AccentSubtleBrush}" />
+                                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Border Background="{StaticResource BgElevatedBrush}"
+                                                                    CornerRadius="3"
+                                                                    Padding="5,1"
+                                                                    Margin="0,0,7,0"
+                                                                    VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding KindLabel}" FontSize="9.5" FontFamily="Consolas" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                            </Border>
+                                                            <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold" />
+                                                        </StackPanel>
+                                                        <TextBlock FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0">
+                                                            <Run Text="{Binding Id, Mode=OneWay}" />
+                                                            <Run Text=" · " />
+                                                            <Run Text="{Binding ConstraintsText, Mode=OneWay}" />
+                                                            <Run Text=" · Saved: " />
+                                                            <Run Text="{Binding OriginalValueText, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                        <TextBlock Text="{Binding ValidationError}"
+                                                                   Margin="0,3,0,0"
+                                                                   FontSize="11"
+                                                                   Foreground="#FCA5A5"
+                                                                   Visibility="{Binding ValidationError, Converter={StaticResource HasValueToVis}}" />
                                                     </StackPanel>
-                                                    <TextBlock FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0">
-                                                        <Run Text="{Binding Id, Mode=OneWay}" />
-                                                        <Run Text=" · " />
-                                                        <Run Text="{Binding ConstraintsText, Mode=OneWay}" />
-                                                        <Run Text=" · Saved: " />
-                                                        <Run Text="{Binding OriginalValueText, Mode=OneWay}" />
-                                                    </TextBlock>
-                                                    <TextBlock Text="{Binding ValidationError}"
-                                                               Margin="0,3,0,0"
-                                                               FontSize="11"
-                                                               Foreground="#FCA5A5"
-                                                               Visibility="{Binding ValidationError, Converter={StaticResource HasValueToVis}}" />
-                                                </StackPanel>
-                                                <TextBox Grid.Column="1"
-                                                         Width="128"
-                                                         Padding="8,5"
-                                                         FontSize="12.5"
-                                                         FontFamily="Consolas"
-                                                         VerticalAlignment="Center"
-                                                         Style="{StaticResource DarkTextBoxStyle}"
-                                                         IsEnabled="{Binding IsEditable}"
-                                                         Text="{Binding EditValueText, UpdateSourceTrigger=PropertyChanged}" />
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
+                                                    <TextBox Grid.Column="1"
+                                                             Width="128"
+                                                             Padding="8,5"
+                                                             FontSize="12.5"
+                                                             FontFamily="Consolas"
+                                                             VerticalAlignment="Center"
+                                                             Style="{StaticResource DarkTextBoxStyle}"
+                                                             IsEnabled="{Binding IsEditable}"
+                                                             Text="{Binding EditValueText, UpdateSourceTrigger=PropertyChanged}" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+
+                                <!-- Empty: Game has 0 stats -->
+                                <StackPanel Grid.Row="1"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Visibility="{Binding HasAnyStats, Converter={StaticResource InverseBoolToVis}}">
+                                    <TextBlock Text="No numeric stats for this AppID"
+                                               FontSize="14.5"
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Center" />
+                                    <TextBlock Text="Steam did not expose editable integer or float stats in this game's schema."
+                                               Margin="0,4,0,0"
+                                               FontSize="12"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               HorizontalAlignment="Center" />
+                                </StackPanel>
+
+                                <!-- Empty: Stats search matched nothing -->
+                                <StackPanel Grid.Row="1"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Visibility="{Binding HasFilteredStatsEmpty, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="No matching stats"
+                                               FontSize="14.5"
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Center" />
+                                    <Button Content="Clear Search"
+                                            Margin="0,10,0,0"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            HorizontalAlignment="Center"
+                                            Command="{Binding ClearStatsSearchCommand}" />
+                                </StackPanel>
+                            </Grid>
                         </Grid>
                     </Grid>
 
@@ -1307,10 +1449,19 @@
                                    FontWeight="SemiBold"
                                    HorizontalAlignment="Center" />
                         <TextBlock Text="Start idling up to 32 games simultaneously from the Games view or enter an AppID above."
-                                   Margin="0,4,0,0"
+                                   Margin="0,4,0,14"
                                    FontSize="12.5"
                                    Foreground="{StaticResource TextSecondaryBrush}"
                                    HorizontalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Button Content="Browse Games"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Command="{Binding BackToGamesCommand}" />
+                            <Button Content="Quick Switcher (Ctrl+K)"
+                                    Margin="8,0,0,0"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Command="{Binding OpenQuickSwitcherCommand}" />
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </Grid>

@@ -341,8 +341,26 @@
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter Property="Background" Value="{StaticResource BgElevatedBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource AccentHoverBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Achievement Row Border Style -->
+    <Style x:Key="AchievementRowBorderStyle" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="7" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{StaticResource BgHoverBrush}" />
                 <Setter Property="BorderBrush" Value="{StaticResource BorderFocusBrush}" />
             </Trigger>
+            <DataTrigger Binding="{Binding IsDirty}" Value="True">
+                <Setter Property="Background" Value="{StaticResource AccentSubtleBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+            </DataTrigger>
         </Style.Triggers>
     </Style>
 

@@ -28,3 +28,10 @@ public enum ManagerSubTabKind
     Achievements,
     Stats,
 }
+
+public enum LibrarySortKind
+{
+    Default,
+    Name,
+    Playtime,
+}

@@ -138,6 +138,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private LibraryFilterKind _libraryFilter = LibraryFilterKind.Games;
 
     [ObservableProperty]
+    private LibrarySortKind _librarySort = LibrarySortKind.Default;
+
+    [ObservableProperty]
+    private string _libraryFilterStatusText = "Scanning Steam library...";
+
+    [ObservableProperty]
     private bool _useGridView;
 
     [ObservableProperty]
@@ -185,6 +191,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string _achievementSearchQuery = string.Empty;
 
     [ObservableProperty]
+    private string _statsSearchQuery = string.Empty;
+
+    [ObservableProperty]
     private AchievementFilterKind _achievementFilter = AchievementFilterKind.All;
 
     [ObservableProperty]
@@ -197,7 +206,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private int _unlockedAchievementCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAnyAchievements))]
     private int _totalAchievementCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAnyStats))]
+    private int _totalStatCount;
+
+    [ObservableProperty]
+    private bool _hasFilteredAchievementsEmpty;
+
+    [ObservableProperty]
+    private bool _hasFilteredStatsEmpty;
+
+    public bool HasAnyAchievements => TotalAchievementCount > 0;
+    public bool HasAnyStats => TotalStatCount > 0;
 
     [ObservableProperty]
     private double _unlockProgressPercent;
@@ -689,6 +712,45 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void SetLibrarySort(string? sortName)
+    {
+        if (Enum.TryParse<LibrarySortKind>(sortName, ignoreCase: true, out var kind))
+        {
+            LibrarySort = kind;
+        }
+    }
+
+    [RelayCommand]
+    private void ClearLibrarySearch() => LibrarySearchQuery = string.Empty;
+
+    [RelayCommand]
+    private void ClearAchievementSearch()
+    {
+        AchievementSearchQuery = string.Empty;
+        AchievementFilter = AchievementFilterKind.All;
+    }
+
+    [RelayCommand]
+    private void ClearStatsSearch() => StatsSearchQuery = string.Empty;
+
+    [RelayCommand]
+    private void RefreshSteamAndLibrary()
+    {
+        _ = PollEnvironmentAsync(includeProcessScan: true);
+        RefreshLibrary();
+    }
+
+    [RelayCommand]
+    private void ToggleAchievementItem(AchievementItemViewModel? item)
+    {
+        if (item is null || !item.IsEditable)
+        {
+            return;
+        }
+        item.IsAchieved = !item.IsAchieved;
+    }
+
+    [RelayCommand]
     private void BackToGames()
     {
         ActiveSection = AppSection.Library;
@@ -710,7 +772,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var vm = new GameItemViewModel(game)
             {
                 IsIdling = _idlerCoordinator.IsIdling(game.AppId),
-                HeaderImagePath = _artworkCache.TryGetLocalHeaderPath(game.AppId, _steamInstallPath),
+                HeaderImagePath = _artworkCache.TryGetLocalHeaderPath(game.AppId, _steamInstallPath, game.HeaderImageAsset),
             };
             _allGames.Add(vm);
         }
@@ -774,7 +836,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                             existingVm.UpdateFromModel(model);
                             if (string.IsNullOrWhiteSpace(existingVm.HeaderImagePath))
                             {
-                                existingVm.HeaderImagePath = _artworkCache.TryGetLocalHeaderPath(model.AppId, _steamInstallPath);
+                                existingVm.HeaderImagePath = _artworkCache.TryGetLocalHeaderPath(model.AppId, _steamInstallPath, model.HeaderImageAsset);
                             }
                             _allGames.Add(existingVm);
                         }
@@ -783,7 +845,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                             _allGames.Add(new GameItemViewModel(model)
                             {
                                 IsIdling = _idlerCoordinator.IsIdling(model.AppId),
-                                HeaderImagePath = _artworkCache.TryGetLocalHeaderPath(model.AppId, _steamInstallPath),
+                                HeaderImagePath = _artworkCache.TryGetLocalHeaderPath(model.AppId, _steamInstallPath, model.HeaderImageAsset),
                             });
                         }
                     }
@@ -891,12 +953,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _suppressSectionSideEffects = false;
         }
 
+        bool switchingGames = SelectedGameAppId != appId;
+        if (switchingGames)
+        {
+            AchievementSearchQuery = string.Empty;
+            StatsSearchQuery = string.Empty;
+        }
+
         var existingGame = _allGames.FirstOrDefault(g => g.AppId == appId);
+        _knownMetadata.TryGetValue(appId, out var cachedMeta);
+        string? headerAssetHint = existingGame?.HeaderImageAsset ?? cachedMeta?.HeaderImageAsset;
         SelectedGameAppId = appId;
         SelectedGameTitle = existingGame?.Name
-            ?? (_knownMetadata.TryGetValue(appId, out var m) && !string.IsNullOrWhiteSpace(m.Name) ? m.Name : $"App {appId}");
+            ?? (!string.IsNullOrWhiteSpace(cachedMeta?.Name) ? cachedMeta!.Name! : $"App {appId}");
         SelectedGameHeaderPath = existingGame?.HeaderImagePath
-            ?? _artworkCache.TryGetLocalHeaderPath(appId, _steamInstallPath);
+            ?? _artworkCache.TryGetLocalHeaderPath(appId, _steamInstallPath, headerAssetHint);
         IsSelectedGameIdling = _idlerCoordinator.IsIdling(appId);
         IsLoadingGame = true;
         HasPendingChanges = false;
@@ -941,12 +1012,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             FilteredStats.Clear();
             UnlockedAchievementCount = 0;
             TotalAchievementCount = 0;
+            TotalStatCount = 0;
+            HasFilteredAchievementsEmpty = false;
+            HasFilteredStatsEmpty = false;
             UnlockProgressPercent = 0;
             HasPendingChanges = false;
             HasStatValidationErrors = false;
             PendingSummaryText = string.Empty;
             AchievementSummaryText = "Could not load game stats.";
             ErrorBannerText = ex.Message;
+
+            if (_activeManagerAppId == appId && !_idlerCoordinator.IsIdling(appId))
+            {
+                _activeManagerAppId = null;
+            }
             return false;
         }
         finally
@@ -993,7 +1072,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private bool CanBulkEditAchievements() => HasSelectedGame && _hasLoadedSnapshot && !IsLoadingGame;
+    private bool CanBulkEditAchievements() =>
+        HasSelectedGame && _hasLoadedSnapshot && !IsLoadingGame && _allAchievements.Count > 0;
 
     [RelayCommand(CanExecute = nameof(CanBulkEditAchievements))]
     private void UnlockAll()
@@ -1339,7 +1419,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnLibrarySearchQueryChanged(string value) => ApplyLibraryFilter();
     partial void OnLibraryFilterChanged(LibraryFilterKind value) => ApplyLibraryFilter();
+    partial void OnLibrarySortChanged(LibrarySortKind value) => ApplyLibraryFilter();
     partial void OnAchievementSearchQueryChanged(string value) => ApplyAchievementFilter();
+    partial void OnStatsSearchQueryChanged(string value) => ApplyStatsFilter();
     partial void OnAchievementFilterChanged(AchievementFilterKind value) => ApplyAchievementFilter();
     partial void OnQuickSwitcherQueryChanged(string value) => UpdateQuickSwitcherResults();
 
@@ -1372,18 +1454,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         _allStats.Clear();
-        FilteredStats.Clear();
         foreach (var stat in snapshot.Stats)
         {
-            var vm = new StatItemViewModel(stat, OnStatItemEdited);
-            _allStats.Add(vm);
-            FilteredStats.Add(vm);
+            _allStats.Add(new StatItemViewModel(stat, OnStatItemEdited));
         }
 
+        TotalStatCount = _allStats.Count;
         HasStatValidationErrors = false;
         UpdateAchievementSummary();
         UpdatePendingStateSummary();
         ApplyAchievementFilter();
+        ApplyStatsFilter();
     }
 
     private void OnAchievementItemToggled(AchievementItemViewModel item)
@@ -1495,7 +1576,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ApplyLibraryFilter()
     {
         string query = LibrarySearchQuery.Trim();
-        FilteredGames.Clear();
+        var matching = new List<GameItemViewModel>(_allGames.Count);
 
         foreach (var game in _allGames)
         {
@@ -1519,8 +1600,31 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 continue;
             }
 
-            FilteredGames.Add(game);
+            matching.Add(game);
         }
+
+        IEnumerable<GameItemViewModel> ordered = LibrarySort switch
+        {
+            LibrarySortKind.Name => matching
+                .OrderBy(g => g.Name.StartsWith("App ", StringComparison.Ordinal))
+                .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(g => g.AppId),
+            LibrarySortKind.Playtime => matching
+                .OrderByDescending(g => g.Model.PlaytimeMinutes)
+                .ThenByDescending(g => g.IsInstalled)
+                .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase),
+            _ => matching,
+        };
+
+        FilteredGames.Clear();
+        foreach (var item in ordered)
+        {
+            FilteredGames.Add(item);
+        }
+
+        LibraryFilterStatusText = string.IsNullOrEmpty(query) && LibraryFilter == LibraryFilterKind.Games
+            ? LibrarySummaryText
+            : $"Showing {FilteredGames.Count} of {_allGames.Count} entries";
 
         RebuildGameRows();
 
@@ -1576,6 +1680,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             FilteredAchievements.Add(ach);
         }
+
+        HasFilteredAchievementsEmpty = _allAchievements.Count > 0 && FilteredAchievements.Count == 0;
+    }
+
+    private void ApplyStatsFilter()
+    {
+        string query = StatsSearchQuery.Trim();
+        FilteredStats.Clear();
+
+        foreach (var stat in _allStats)
+        {
+            if (!string.IsNullOrEmpty(query) &&
+                !stat.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !stat.Id.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            FilteredStats.Add(stat);
+        }
+
+        HasFilteredStatsEmpty = _allStats.Count > 0 && FilteredStats.Count == 0;
     }
 
     private void UpdateQuickSwitcherResults()
@@ -1630,7 +1756,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var vm = new IdlerSessionViewModel(session, (id, dur) => _idlerCoordinator.UpdateAutoStopTimer(id, dur))
             {
                 HeaderImagePath = matchedGame?.HeaderImagePath
-                    ?? _artworkCache.TryGetLocalHeaderPath(session.AppId, _steamInstallPath),
+                    ?? _artworkCache.TryGetLocalHeaderPath(session.AppId, _steamInstallPath, matchedGame?.HeaderImageAsset),
             };
             vm.UpdateTimers(now);
             ActiveIdlerSessions.Add(vm);
@@ -1697,7 +1823,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // Only fetch from CDN for visible standard games that lacked an instant local Steam librarycache header.
         var missing = FilteredGames
             .Where(g => string.IsNullOrWhiteSpace(g.HeaderImagePath))
-            .Take(80)
+            .Take(160)
             .ToList();
 
         if (missing.Count == 0)

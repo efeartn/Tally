@@ -45,7 +45,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
 
     public string CacheDirectory { get; }
 
-    public string? TryGetLocalHeaderPath(uint appId, string? steamInstallPath)
+    public string? TryGetLocalHeaderPath(uint appId, string? steamInstallPath, string? headerImageAsset = null)
     {
         if (appId == 0)
         {
@@ -58,12 +58,25 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
         if (!string.IsNullOrWhiteSpace(steamInstallPath))
         {
             string libCache = Path.Combine(steamInstallPath, "appcache", "librarycache");
+            string appLibCacheDir = Path.Combine(libCache, appStr);
+
+            // 1a. Exact hashed subpath reported by Steam (e.g. "162664aa.../header.jpg")
+            if (!string.IsNullOrWhiteSpace(headerImageAsset) && Directory.Exists(appLibCacheDir))
+            {
+                string? exactHashedPath = TryResolveSafeSubpath(appLibCacheDir, headerImageAsset);
+                if (exactHashedPath is not null && TryIsNonEmptyFile(exactHashedPath))
+                {
+                    return exactHashedPath;
+                }
+            }
+
+            // 1b. Flat local librarycache files
             string[] localCandidates =
             [
-                Path.Combine(libCache, appStr, "header.jpg"),
+                Path.Combine(appLibCacheDir, "header.jpg"),
                 Path.Combine(libCache, $"{appStr}_header.jpg"),
-                Path.Combine(libCache, appStr, "capsule_616x353.jpg"),
-                Path.Combine(libCache, appStr, "library_header.jpg"),
+                Path.Combine(appLibCacheDir, "library_header.jpg"),
+                Path.Combine(appLibCacheDir, "capsule_616x353.jpg"),
             ];
 
             foreach (string candidate in localCandidates)
@@ -71,6 +84,32 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
                 if (TryIsNonEmptyFile(candidate))
                 {
                     return candidate;
+                }
+            }
+
+            // 1c. Immediate hashed subdirectories inside librarycache/<appId>/<hash>/{header,library_header}.jpg
+            if (Directory.Exists(appLibCacheDir))
+            {
+                try
+                {
+                    foreach (string subDir in Directory.EnumerateDirectories(appLibCacheDir).Take(12))
+                    {
+                        string nestedHeader = Path.Combine(subDir, "header.jpg");
+                        if (TryIsNonEmptyFile(nestedHeader))
+                        {
+                            return nestedHeader;
+                        }
+
+                        string nestedLibHeader = Path.Combine(subDir, "library_header.jpg");
+                        if (TryIsNonEmptyFile(nestedLibHeader))
+                        {
+                            return nestedLibHeader;
+                        }
+                    }
+                }
+                catch
+                {
+                    // Ignore transient IO or permission errors on Steam cache directories.
                 }
             }
         }
@@ -85,6 +124,37 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
         return null;
     }
 
+    private static string? TryResolveSafeSubpath(string baseDirectory, string relativeAsset)
+    {
+        try
+        {
+            string cleaned = relativeAsset.Trim().TrimStart('/', '\\').Replace('/', Path.DirectorySeparatorChar);
+            if (string.IsNullOrWhiteSpace(cleaned) || Path.IsPathRooted(cleaned))
+            {
+                return null;
+            }
+
+            string[] segments = cleaned.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Any(s => s is "." or ".."))
+            {
+                return null;
+            }
+
+            string fullBase = Path.GetFullPath(baseDirectory);
+            if (!fullBase.EndsWith(Path.DirectorySeparatorChar))
+            {
+                fullBase += Path.DirectorySeparatorChar;
+            }
+
+            string candidate = Path.GetFullPath(Path.Combine(fullBase, Path.Combine(segments)));
+            return candidate.StartsWith(fullBase, StringComparison.OrdinalIgnoreCase) ? candidate : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public async Task<string?> GetGameHeaderPathAsync(
         uint appId,
         string? steamInstallPath,
@@ -97,7 +167,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
             return null;
         }
 
-        string? localExisting = TryGetLocalHeaderPath(appId, steamInstallPath);
+        string? localExisting = TryGetLocalHeaderPath(appId, steamInstallPath, headerImageAsset);
         if (!string.IsNullOrEmpty(localExisting))
         {
             return localExisting;
@@ -110,7 +180,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
         await keyLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            string? recheck = TryGetLocalHeaderPath(appId, steamInstallPath);
+            string? recheck = TryGetLocalHeaderPath(appId, steamInstallPath, headerImageAsset);
             if (!string.IsNullOrEmpty(recheck))
             {
                 return recheck;
@@ -186,8 +256,22 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
                 return destPath;
             }
 
-            string url = $"https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/{appStr}/{Uri.EscapeDataString(safeName)}";
-            return await TryDownloadAtomicAsync(url, destPath, ct).ConfigureAwait(false) ? destPath : null;
+            string escapedName = Uri.EscapeDataString(safeName);
+            string[] iconUrls =
+            [
+                $"https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/{appStr}/{escapedName}",
+                $"https://shared.fastly.steamstatic.com/steamcommunity/public/images/apps/{appStr}/{escapedName}",
+            ];
+
+            foreach (string url in iconUrls)
+            {
+                if (await TryDownloadAtomicAsync(url, destPath, ct).ConfigureAwait(false))
+                {
+                    return destPath;
+                }
+            }
+
+            return null;
         }
         finally
         {
