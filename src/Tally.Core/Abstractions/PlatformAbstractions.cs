@@ -12,7 +12,7 @@ public interface ISteamLocator
 }
 
 /// <summary>
-/// Platform-isolated native bridge communicating with the local Steam client for a single AppID.
+/// Platform-isolated native bridge communicating with the local Steam client for a single AppID (or 0 for metadata).
 /// </summary>
 public interface ISteamClientBridge : IDisposable
 {
@@ -20,6 +20,8 @@ public interface ISteamClientBridge : IDisposable
     ulong GetSteamId();
     string GetCurrentGameLanguage();
     string? GetAppName(uint appId);
+    string? GetAppData(uint appId, string key);
+    bool IsSubscribedApp(uint appId);
     Task<bool> RequestUserStatsAsync(CancellationToken ct = default);
     bool GetAchievementAndUnlockTime(string apiName, out bool isAchieved, out uint unlockTime);
     bool SetAchievement(string apiName);
@@ -31,8 +33,18 @@ public interface ISteamClientBridge : IDisposable
     uint GetNumAchievements();
     string? GetAchievementName(uint index);
     string? GetAchievementDisplayAttribute(string apiName, string key);
-    Task<bool> StoreStatsAsync(CancellationToken ct = default);
+    Task<bool> StoreStatsAsync(bool requireStatsStoredCallback = false, CancellationToken ct = default);
     bool ResetAllStats(bool achievementsToo);
+}
+
+/// <summary>
+/// Resolves official Steam app names, ownership, types, and CDN artwork paths locally via a transient appId=0 bridge.
+/// </summary>
+public interface ISteamMetadataResolver
+{
+    Task<IReadOnlyDictionary<uint, SteamAppMetadata>> ResolveMetadataAsync(
+        IReadOnlyCollection<uint> appIds,
+        CancellationToken ct = default);
 }
 
 /// <summary>
@@ -66,7 +78,13 @@ public interface IGameProcessGuard
 public interface IArtworkCacheService
 {
     string CacheDirectory { get; }
-    Task<string?> GetGameHeaderPathAsync(uint appId, string? steamInstallPath, CancellationToken ct = default);
+    string? TryGetLocalHeaderPath(uint appId, string? steamInstallPath);
+    Task<string?> GetGameHeaderPathAsync(
+        uint appId,
+        string? steamInstallPath,
+        string? headerImageAsset = null,
+        string? capsuleImageAsset = null,
+        CancellationToken ct = default);
     Task<string?> GetAchievementIconPathAsync(uint appId, string iconFileName, CancellationToken ct = default);
 }
 

@@ -68,6 +68,11 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
             Environment.SetEnvironmentVariable("SteamAppId", appIdStr);
             Environment.SetEnvironmentVariable("SteamGameId", appIdStr);
         }
+        else
+        {
+            Environment.SetEnvironmentVariable("SteamAppId", null);
+            Environment.SetEnvironmentVariable("SteamGameId", null);
+        }
 
         _ = NativeMethods.SetDllDirectory(installation.InstallPath);
         try
@@ -129,8 +134,20 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
             _steamUser = new SteamUser012Wrapper();
             _steamUser.Bind(_steamClient.GetISteamUser(_user, _pipe, "SteamUser012"));
 
-            _steamUserStats = new SteamUserStats013Wrapper();
-            _steamUserStats.Bind(_steamClient.GetISteamUserStats(_user, _pipe, "STEAMUSERSTATS_INTERFACE_VERSION013"));
+            if (appId > 0)
+            {
+                _steamUserStats = new SteamUserStats013Wrapper();
+                _steamUserStats.Bind(_steamClient.GetISteamUserStats(_user, _pipe, "STEAMUSERSTATS_INTERFACE_VERSION013"));
+            }
+            else
+            {
+                IntPtr statsPtr = _steamClient.GetISteamUserStats(_user, _pipe, "STEAMUSERSTATS_INTERFACE_VERSION013");
+                if (statsPtr != IntPtr.Zero)
+                {
+                    _steamUserStats = new SteamUserStats013Wrapper();
+                    _steamUserStats.Bind(statsPtr);
+                }
+            }
 
             _steamApps001 = new SteamApps001Wrapper();
             _steamApps001.Bind(_steamClient.GetISteamApps(_user, _pipe, "STEAMAPPS_INTERFACE_VERSION001"));
@@ -159,11 +176,51 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
 
     public string? GetAppName(uint appId) => Require(_steamApps001).GetAppData(appId, "name");
 
+    public string? GetAppData(uint appId, string key) => Require(_steamApps001).GetAppData(appId, key);
+
+    public bool IsSubscribedApp(uint appId) => Require(_steamApps008).IsSubscribedApp(appId);
+
+    public int DrainCallbacks()
+    {
+        if (_disposed || _getCallback is null || _freeLastCallback is null || _pipe == 0)
+        {
+            return 0;
+        }
+
+        _callbackGate.Wait();
+        try
+        {
+            return DrainCallbacksLocked();
+        }
+        finally
+        {
+            _callbackGate.Release();
+        }
+    }
+
+    private int DrainCallbacksLocked()
+    {
+        if (_disposed || _getCallback is null || _freeLastCallback is null || _pipe == 0)
+        {
+            return 0;
+        }
+
+        int count = 0;
+        while (_getCallback(_pipe, out _))
+        {
+            _freeLastCallback(_pipe);
+            count++;
+        }
+        return count;
+    }
+
     public async Task<bool> RequestUserStatsAsync(CancellationToken ct = default)
     {
         var userStats = Require(_steamUserStats);
         var utils = Require(_steamUtils);
         ulong steamId = GetSteamId();
+
+        DrainCallbacks();
         ulong callHandle = userStats.RequestUserStats(steamId);
         if (callHandle == 0)
         {
@@ -245,16 +302,27 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
     public string? GetAchievementDisplayAttribute(string apiName, string key) =>
         Require(_steamUserStats).GetAchievementDisplayAttribute(apiName, key);
 
-    public async Task<bool> StoreStatsAsync(CancellationToken ct = default)
+    public async Task<bool> StoreStatsAsync(bool requireStatsStoredCallback = false, CancellationToken ct = default)
     {
         var userStats = Require(_steamUserStats);
+
+        // Drain stale callbacks so a delayed response from a prior call cannot contaminate this store.
+        DrainCallbacks();
+
         if (!userStats.StoreStats())
         {
             return false;
         }
 
-        return await WaitForCallbackAsync(
-            TimeSpan.FromSeconds(8),
+        // When numeric stats or ResetAllStats are committed, always require UserStatsStored (1102) so rejections
+        // cannot be masked by an earlier UserAchievementStored (1103) or network latency.
+        // For achievement-only commits, Steam emits UserAchievementStored (1103) or commits silently if unchanged.
+        TimeSpan waitTimeout = requireStatsStoredCallback
+            ? TimeSpan.FromSeconds(8)
+            : TimeSpan.FromMilliseconds(1500);
+
+        bool? callbackOutcome = await WaitForCallbackOptionalAsync(
+            waitTimeout,
             (in SteamCallbackMessage msg, out bool matchedSuccess) =>
             {
                 if (msg.Id == SteamCallbackIds.UserStatsStored &&
@@ -264,21 +332,38 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
                     matchedSuccess = result == 1;
                     return true;
                 }
+
+                if (!requireStatsStoredCallback &&
+                    msg.Id == SteamCallbackIds.UserAchievementStored &&
+                    SteamCallbackIds.TryReadUserAchievementStored(msg.ParamPointer, msg.ParamSize, out ulong achGameId) &&
+                    achGameId == _appId)
+                {
+                    matchedSuccess = true;
+                    return true;
+                }
+
                 matchedSuccess = false;
                 return false;
             },
             ct).ConfigureAwait(false);
+
+        return requireStatsStoredCallback
+            ? (callbackOutcome ?? false)
+            : (callbackOutcome ?? true);
     }
 
     public bool ResetAllStats(bool achievementsToo) => Require(_steamUserStats).ResetAllStats(achievementsToo);
 
     private delegate bool CallbackMatcher(in SteamCallbackMessage message, out bool matchedSuccess);
 
-    private async Task<bool> WaitForCallbackAsync(TimeSpan timeout, CallbackMatcher matcher, CancellationToken ct)
+    private async Task<bool> WaitForCallbackAsync(TimeSpan timeout, CallbackMatcher matcher, CancellationToken ct) =>
+        (await WaitForCallbackOptionalAsync(timeout, matcher, ct).ConfigureAwait(false)) ?? false;
+
+    private async Task<bool?> WaitForCallbackOptionalAsync(TimeSpan timeout, CallbackMatcher matcher, CancellationToken ct)
     {
         if (_getCallback is null || _freeLastCallback is null || _pipe == 0)
         {
-            return false;
+            return null;
         }
 
         await _callbackGate.WaitAsync(ct).ConfigureAwait(false);
@@ -309,7 +394,7 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
                 await Task.Delay(25, ct).ConfigureAwait(false);
             }
 
-            return false;
+            return null;
         }
         finally
         {
@@ -531,11 +616,18 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
         [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
         private delegate IntPtr NativeGetCurrentGameLanguage(IntPtr self);
 
+        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        private delegate bool NativeIsSubscribedApp(IntPtr self, uint appId);
+
         public string? GetCurrentGameLanguage()
         {
             IntPtr ptr = GetDelegate<NativeGetCurrentGameLanguage>(Functions.GetCurrentGameLanguage)(ObjectAddress);
             return NativeUtf8String.PtrToStringUtf8(ptr);
         }
+
+        public bool IsSubscribedApp(uint appId) =>
+            GetDelegate<NativeIsSubscribedApp>(Functions.IsSubscribedApp)(ObjectAddress, appId);
     }
 
     private sealed class SteamUserStats013Wrapper : NativeSteamWrapper<ISteamUserStats013Vtable>

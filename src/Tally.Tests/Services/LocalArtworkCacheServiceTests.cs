@@ -36,6 +36,72 @@ public sealed class LocalArtworkCacheServiceTests : IDisposable
     }
 
     [Fact]
+    public void TryGetLocalHeaderPath_ResolvesPerAppLibraryCacheInPlaceWithoutCopying()
+    {
+        string steamDir = Path.Combine(_rootDir, "SteamModern");
+        string cacheDir = Path.Combine(_rootDir, "TallyCacheModern");
+        string appCache = Path.Combine(steamDir, "appcache", "librarycache", "730");
+        Directory.CreateDirectory(appCache);
+        string expectedFile = Path.Combine(appCache, "header.jpg");
+        File.WriteAllBytes(expectedFile, [0xFF, 0xD8, 0xFF, 0xE0]);
+
+        using var service = new LocalArtworkCacheService(cacheDir);
+        string? localPath = service.TryGetLocalHeaderPath(730, steamDir);
+
+        Assert.Equal(expectedFile, localPath);
+        Assert.False(Directory.Exists(Path.Combine(cacheDir, "headers")));
+    }
+
+    [Fact]
+    public async Task GetGameHeaderPathAsync_UsesModernHashedCdnAssetPathFirst()
+    {
+        string cacheDir = Path.Combine(_rootDir, "TallyCacheHashed");
+        var requestedUrls = new List<string>();
+        byte[] jpegBytes = [0xFF, 0xD8, 0xFF, 0xE1];
+
+        var handler = new StubHttpHandler(req =>
+        {
+            string url = req.RequestUri!.ToString();
+            requestedUrls.Add(url);
+            if (url.Contains("162664aa5da85f418105350c5d67ca565f6c3713/header.jpg", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(jpegBytes),
+                };
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        using var service = new LocalArtworkCacheService(cacheDir, handler);
+        string? path = await service.GetGameHeaderPathAsync(
+            730,
+            steamInstallPath: null,
+            headerImageAsset: "162664aa5da85f418105350c5d67ca565f6c3713/header.jpg");
+
+        Assert.NotNull(path);
+        Assert.True(File.Exists(path));
+        Assert.Single(requestedUrls);
+        Assert.Contains("162664aa5da85f418105350c5d67ca565f6c3713/header.jpg", requestedUrls[0]);
+    }
+
+    [Fact]
+    public async Task GetGameHeaderPathAsync_RejectsNonImageHtmlPayloadWithoutPoisoningCache()
+    {
+        string cacheDir = Path.Combine(_rootDir, "TallyCacheHtml");
+        var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("<html><body>Captive Portal</body></html>"),
+        });
+
+        using var service = new LocalArtworkCacheService(cacheDir, handler);
+        string? path = await service.GetGameHeaderPathAsync(440, steamInstallPath: null);
+
+        Assert.Null(path);
+        Assert.False(File.Exists(Path.Combine(cacheDir, "headers", "440.jpg")));
+    }
+
+    [Fact]
     public async Task GetAchievementIconPathAsync_SanitizesFilenameAndCachesFromHttp()
     {
         string cacheDir = Path.Combine(_rootDir, "TallyCache");

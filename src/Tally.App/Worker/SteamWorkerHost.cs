@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Text.Json;
 using Tally.App.Platform.Windows;
 using Tally.Core.Abstractions;
 using Tally.Core.Models;
@@ -21,7 +22,7 @@ public static class SteamWorkerHost
     {
         // WinExe processes have no attached Win32 console handle; avoid setting Console.InputEncoding/OutputEncoding
         // and read/write standard pipe streams directly in UTF-8 without BOM.
-        using var stdin = new StreamReader(Console.OpenStandardInput(), Utf8NoBom, detectEncodingFromByteOrderMarks: false);
+        using var stdin = new StreamReader(Console.OpenStandardInput(), Utf8NoBom, detectEncodingFromByteOrderMarks: true);
         using var stdout = new StreamWriter(Console.OpenStandardOutput(), Utf8NoBom) { AutoFlush = true };
 
         var locator = new WindowsSteamLocator();
@@ -144,7 +145,7 @@ public static class SteamWorkerHost
                         var resetParams = WorkerRpcSerializer.FromElement<ResetStatsRequest>(request.Params)
                             ?? new ResetStatsRequest(IncludeAchievements: false);
                         bool resetOk = bridge.ResetAllStats(resetParams.IncludeAchievements);
-                        bool stored = resetOk && await bridge.StoreStatsAsync(ct).ConfigureAwait(false);
+                        bool stored = resetOk && await bridge.StoreStatsAsync(requireStatsStoredCallback: true, ct).ConfigureAwait(false);
                         var result = new CommitStatsResult(
                             stored,
                             stored ? null : "Steam rejected ResetAllStats or StoreStats.",
@@ -357,7 +358,7 @@ public static class SteamWorkerHost
             appliedStats++;
         }
 
-        bool stored = await bridge.StoreStatsAsync(ct).ConfigureAwait(false);
+        bool stored = await bridge.StoreStatsAsync(requireStatsStoredCallback: appliedStats > 0, ct).ConfigureAwait(false);
         return stored
             ? new CommitStatsResult(true, null, appliedAchievements, appliedStats)
             : new CommitStatsResult(false, "Steam StoreStats callback failed or timed out.", appliedAchievements, appliedStats);
@@ -368,4 +369,129 @@ public static class SteamWorkerHost
         string json = WorkerRpcSerializer.SerializeResponse(response);
         stdout.WriteLine(json);
     }
+
+    /// <summary>
+    /// Short-lived zero-AppID helper mode (--resolve-apps) that resolves real Steam names, types, ownership,
+    /// and CDN artwork hashes via steamclient64.dll without setting Steam In-Game status or keeping Valve DLLs in UI RAM.
+    /// </summary>
+    public static async Task<int> RunResolveAppsAsync(CancellationToken ct = default)
+    {
+        using var stdin = new StreamReader(Console.OpenStandardInput(), Utf8NoBom, detectEncodingFromByteOrderMarks: true);
+        using var stdout = new StreamWriter(Console.OpenStandardOutput(), Utf8NoBom) { AutoFlush = true };
+        using var stderr = new StreamWriter(Console.OpenStandardError(), Utf8NoBom) { AutoFlush = true };
+
+        string inputJson = (await stdin.ReadToEndAsync(ct).ConfigureAwait(false)).Trim('\uFEFF', ' ', '\t', '\r', '\n');
+        uint[] appIds;
+        try
+        {
+            appIds = string.IsNullOrWhiteSpace(inputJson)
+                ? []
+                : JsonSerializer.Deserialize<uint[]>(inputJson, WorkerRpcSerializer.JsonOptions) ?? [];
+        }
+        catch (Exception ex)
+        {
+            stderr.WriteLine($"Failed to parse appIds JSON: {ex.Message}");
+            appIds = [];
+        }
+
+        if (appIds.Length == 0)
+        {
+            stdout.WriteLine("[]");
+            return 0;
+        }
+
+        var locator = new WindowsSteamLocator();
+        using var bridge = new WindowsSteamClientBridge(locator);
+
+        try
+        {
+            bridge.Initialize(appId: 0);
+            string lang = bridge.GetCurrentGameLanguage();
+            var resolved = new List<SteamAppMetadata>(appIds.Length);
+            var missingOwned = new HashSet<uint>();
+
+            foreach (uint id in appIds.Distinct())
+            {
+                if (id == 0)
+                {
+                    continue;
+                }
+
+                bool owned = bridge.IsSubscribedApp(id);
+                string? name = bridge.GetAppData(id, "name");
+                if (owned && string.IsNullOrWhiteSpace(name))
+                {
+                    missingOwned.Add(id);
+                }
+
+                resolved.Add(ReadMetadata(bridge, id, owned, name, lang));
+            }
+
+            // If any owned app hadn't populated in local memory yet, briefly pump AppDataChanged callbacks and retry.
+            if (missingOwned.Count > 0)
+            {
+                for (int i = 0; i < 10 && !ct.IsCancellationRequested; i++)
+                {
+                    bridge.DrainCallbacks();
+                    await Task.Delay(30, ct).ConfigureAwait(false);
+                }
+
+                for (int i = 0; i < resolved.Count; i++)
+                {
+                    var item = resolved[i];
+                    if (string.IsNullOrWhiteSpace(item.Name) && missingOwned.Contains(item.AppId))
+                    {
+                        string? retryName = bridge.GetAppData(item.AppId, "name");
+                        if (!string.IsNullOrWhiteSpace(retryName))
+                        {
+                            resolved[i] = ReadMetadata(bridge, item.AppId, item.IsOwned, retryName, lang);
+                        }
+                    }
+                }
+            }
+
+            stdout.WriteLine(JsonSerializer.Serialize(resolved, WorkerRpcSerializer.JsonOptions));
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            stderr.WriteLine(ex.Message);
+            stdout.WriteLine("[]");
+            return 1;
+        }
+    }
+
+    private static SteamAppMetadata ReadMetadata(
+        WindowsSteamClientBridge bridge,
+        uint appId,
+        bool owned,
+        string? name,
+        string language)
+    {
+        string? cleanName = NullIfEmpty(name);
+        if (!owned && cleanName is null)
+        {
+            return new SteamAppMetadata(appId, null, null, false, null, null, null);
+        }
+
+        bool isEnglish = string.Equals(language, "english", StringComparison.OrdinalIgnoreCase);
+        string? type = bridge.GetAppData(appId, "type");
+        string? header = NullIfEmpty(bridge.GetAppData(appId, $"header_image/{language}"))
+            ?? (isEnglish ? null : NullIfEmpty(bridge.GetAppData(appId, "header_image/english")));
+        string? capsule = NullIfEmpty(bridge.GetAppData(appId, $"small_capsule/{language}"))
+            ?? (isEnglish ? null : NullIfEmpty(bridge.GetAppData(appId, "small_capsule/english")));
+        string? logo = NullIfEmpty(bridge.GetAppData(appId, "logo"));
+
+        return new SteamAppMetadata(
+            AppId: appId,
+            Name: cleanName,
+            AppType: NullIfEmpty(type),
+            IsOwned: owned,
+            HeaderImageAsset: header,
+            CapsuleImageAsset: capsule,
+            LogoHash: logo);
+    }
+
+    private static string? NullIfEmpty(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

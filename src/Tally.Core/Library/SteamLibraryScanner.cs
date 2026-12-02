@@ -6,7 +6,8 @@ using Tally.Core.Vdf;
 namespace Tally.Core.Library;
 
 /// <summary>
-/// Discovers installed and known Steam games strictly from local Valve VDF/ACF manifests and cached stat schemas.
+/// Discovers installed and owned/known Steam games strictly from local Valve VDF/ACF manifests,
+/// appcache/librarycache directories, and cached stat schemas, then enriches real names via Steam metadata.
 /// </summary>
 public sealed class SteamLibraryScanner
 {
@@ -21,7 +22,9 @@ public sealed class SteamLibraryScanner
         2348590,  // Proton EasyAntiCheat Runtime
     ];
 
-    public IReadOnlyList<SteamGame> Scan(SteamInstallation installation)
+    public IReadOnlyList<SteamGame> Scan(
+        SteamInstallation installation,
+        IReadOnlyDictionary<uint, SteamAppMetadata>? cachedMetadata = null)
     {
         ArgumentNullException.ThrowIfNull(installation);
         if (string.IsNullOrWhiteSpace(installation.InstallPath) || !Directory.Exists(installation.InstallPath))
@@ -34,7 +37,7 @@ public sealed class SteamLibraryScanner
         // 1. Collect library root directories from libraryfolders.vdf
         var libraryRoots = DiscoverLibraryRoots(installation.InstallPath);
 
-        // 2. Parse appmanifest_*.acf in every library root
+        // 2. Parse appmanifest_*.acf in every library root (installed games)
         foreach (string libraryRoot in libraryRoots)
         {
             string steamAppsDir = Path.Combine(libraryRoot, "steamapps");
@@ -49,13 +52,38 @@ public sealed class SteamLibraryScanner
             }
         }
 
-        // 3. Parse localconfig.vdf to discover known/played non-installed games and enrich playtime
+        // 3. Parse localconfig.vdf to discover played apps & enrich playtime/last played
         foreach (string localConfigPath in FindLocalConfigPaths(installation.InstallPath, installation.ActiveUserId))
         {
             TryMergeLocalConfig(localConfigPath, games);
         }
 
-        // 4. Check cached binary schemas for HasLocalSchema flag and missing game names
+        // 4. Scan appcache/librarycache/<appId> folders (covers all owned games shown in Steam Library)
+        string libraryCacheDir = Path.Combine(installation.InstallPath, "appcache", "librarycache");
+        if (Directory.Exists(libraryCacheDir))
+        {
+            foreach (string dir in EnumerateDirectoriesSafe(libraryCacheDir))
+            {
+                string folderName = Path.GetFileName(dir);
+                if (!uint.TryParse(folderName, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint appId) ||
+                    appId == 0 ||
+                    RedistributableAppIds.Contains(appId))
+                {
+                    continue;
+                }
+
+                if (!games.ContainsKey(appId))
+                {
+                    games[appId] = new MutableGame(appId)
+                    {
+                        Name = $"App {appId}",
+                        HasPlaceholderName = true,
+                    };
+                }
+            }
+        }
+
+        // 5. Check cached binary schemas for HasLocalSchema flag and fallback game names
         string statsDir = Path.Combine(installation.InstallPath, "appcache", "stats");
         if (Directory.Exists(statsDir))
         {
@@ -92,7 +120,7 @@ public sealed class SteamLibraryScanner
             }
         }
 
-        return games.Values
+        var initial = games.Values
             .Select(g => new SteamGame(
                 AppId: g.AppId,
                 Name: g.Name,
@@ -102,13 +130,64 @@ public sealed class SteamLibraryScanner
                 PlaytimeMinutes: g.PlaytimeMinutes,
                 SizeOnDiskBytes: g.SizeOnDiskBytes,
                 HasLocalSchema: g.HasLocalSchema))
+            .ToList();
+
+        return cachedMetadata is { Count: > 0 }
+            ? MergeMetadata(initial, cachedMetadata)
+            : SortGames(initial);
+    }
+
+    /// <summary>
+    /// Enriches discovered games with official Steam names, app types, ownership flags, and CDN artwork paths.
+    /// </summary>
+    public static IReadOnlyList<SteamGame> MergeMetadata(
+        IReadOnlyList<SteamGame> games,
+        IReadOnlyDictionary<uint, SteamAppMetadata> metadata)
+    {
+        ArgumentNullException.ThrowIfNull(games);
+        ArgumentNullException.ThrowIfNull(metadata);
+
+        var enriched = new List<SteamGame>(games.Count);
+        foreach (var game in games)
+        {
+            if (metadata.TryGetValue(game.AppId, out var meta))
+            {
+                string resolvedName = !string.IsNullOrWhiteSpace(meta.Name)
+                    ? meta.Name.Trim()
+                    : game.Name;
+
+                string appType = !string.IsNullOrWhiteSpace(meta.AppType)
+                    ? meta.AppType.Trim().ToLowerInvariant()
+                    : game.AppType;
+
+                enriched.Add(game with
+                {
+                    Name = resolvedName,
+                    AppType = appType,
+                    IsOwned = game.IsInstalled || meta.IsOwned,
+                    HeaderImageAsset = meta.HeaderImageAsset ?? game.HeaderImageAsset,
+                    CapsuleImageAsset = meta.CapsuleImageAsset ?? game.CapsuleImageAsset,
+                    LogoHash = meta.LogoHash ?? game.LogoHash,
+                });
+            }
+            else
+            {
+                enriched.Add(game);
+            }
+        }
+
+        return SortGames(enriched);
+    }
+
+    private static IReadOnlyList<SteamGame> SortGames(IEnumerable<SteamGame> games) =>
+        games
             .OrderByDescending(g => g.IsInstalled)
             .ThenByDescending(g => g.LastPlayedUtc ?? DateTimeOffset.MinValue)
             .ThenByDescending(g => g.PlaytimeMinutes)
+            .ThenBy(g => g.Name.StartsWith("App ", StringComparison.Ordinal))
             .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(g => g.AppId)
             .ToList();
-    }
 
     public static IReadOnlyList<string> DiscoverLibraryRoots(string steamInstallPath)
     {
@@ -250,7 +329,7 @@ public sealed class SteamLibraryScanner
             }
         }
 
-        foreach (string userDir in Directory.EnumerateDirectories(userDataDir))
+        foreach (string userDir in EnumerateDirectoriesSafe(userDataDir))
         {
             string candidate = Path.Combine(userDir, "config", "localconfig.vdf");
             if (File.Exists(candidate))
@@ -285,7 +364,6 @@ public sealed class SteamLibraryScanner
                 DateTimeOffset? lastPlayed = TryParseUnixTimestamp(appNode.GetChild("LastPlayed")?.Value);
                 int.TryParse(appNode.GetChild("Playtime")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int playtime);
 
-                // Skip trivial non-played internal stubs unless installed/schema exists
                 if (lastPlayed is null && playtime <= 0 && !games.ContainsKey(appId))
                 {
                     continue;
@@ -347,6 +425,18 @@ public sealed class SteamLibraryScanner
         try
         {
             return Directory.EnumerateFiles(directory, pattern).ToList();
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private static IEnumerable<string> EnumerateDirectoriesSafe(string directory)
+    {
+        try
+        {
+            return Directory.EnumerateDirectories(directory).ToList();
         }
         catch
         {

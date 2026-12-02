@@ -186,8 +186,10 @@ internal readonly record struct SteamAPICallCompletedData(ulong AsyncCall, int C
 internal static class SteamCallbackIds
 {
     public const int SteamAPICallCompleted = 703;
+    public const int AppDataChanged = 1001;
     public const int UserStatsReceived = 1101;
     public const int UserStatsStored = 1102;
+    public const int UserAchievementStored = 1103;
 
     public static bool TryReadSteamAPICallCompleted(IntPtr paramPtr, int paramSize, out SteamAPICallCompletedData data)
     {
@@ -234,6 +236,18 @@ internal static class SteamCallbackIds
 
         gameId = (ulong)Marshal.ReadInt64(paramPtr, 0);
         result = Marshal.ReadInt32(paramPtr, 8);
+        return true;
+    }
+
+    public static bool TryReadUserAchievementStored(IntPtr paramPtr, int paramSize, out ulong gameId)
+    {
+        if (paramPtr == IntPtr.Zero || paramSize < 8)
+        {
+            gameId = 0;
+            return false;
+        }
+
+        gameId = (ulong)Marshal.ReadInt64(paramPtr, 0);
         return true;
     }
 }

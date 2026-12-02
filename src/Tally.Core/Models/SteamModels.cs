@@ -21,12 +21,24 @@ public sealed record SteamClientStatus(
 {
     public string StatusText =>
         !IsInstalled ? "Steam not found" :
-        !IsRunning ? "Steam not running" :
-        ActiveUserId > 0 ? $"Steam Online (PID {ProcessId})" : $"Steam Running (PID {ProcessId})";
+        !IsRunning ? "Steam offline" :
+        ActiveUserId > 0 ? $"Steam Online" : $"Steam Running";
 }
 
 /// <summary>
-/// A Steam game discovered from local manifests, library config, or manual AppID entry.
+/// Official app metadata resolved locally from Steam's ISteamApps001/008 interfaces (with appId = 0).
+/// </summary>
+public sealed record SteamAppMetadata(
+    uint AppId,
+    string? Name,
+    string? AppType,
+    bool IsOwned,
+    string? HeaderImageAsset,
+    string? CapsuleImageAsset,
+    string? LogoHash);
+
+/// <summary>
+/// A Steam game discovered from local manifests, library config, librarycache, or manual AppID entry.
 /// </summary>
 public sealed record SteamGame(
     uint AppId,
@@ -36,4 +48,14 @@ public sealed record SteamGame(
     DateTimeOffset? LastPlayedUtc,
     int PlaytimeMinutes,
     long SizeOnDiskBytes,
-    bool HasLocalSchema);
+    bool HasLocalSchema,
+    string AppType = "game",
+    bool IsOwned = true,
+    string? HeaderImageAsset = null,
+    string? CapsuleImageAsset = null,
+    string? LogoHash = null)
+{
+    public bool IsStandardGame =>
+        string.IsNullOrWhiteSpace(AppType) ||
+        string.Equals(AppType, "game", StringComparison.OrdinalIgnoreCase);
+}

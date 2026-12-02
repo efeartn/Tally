@@ -83,6 +83,56 @@ public sealed class SteamLibraryScannerTests : IDisposable
         Assert.Contains(@"D:\", roots);
     }
 
+    [Fact]
+    public void Scan_LibraryCacheAndMetadataMerge_ResolvesOfficialNamesAndTypes()
+    {
+        string primarySteam = Path.Combine(_rootDir, "SteamMetaTest");
+        Directory.CreateDirectory(Path.Combine(primarySteam, "appcache", "librarycache", "730"));
+        Directory.CreateDirectory(Path.Combine(primarySteam, "appcache", "librarycache", "300001"));
+
+        var metadata = new Dictionary<uint, SteamAppMetadata>
+        {
+            [730] = new(730, "Counter-Strike 2", "game", true, "abc123/header.jpg", null, null),
+            [300001] = new(300001, "Some Soundtrack", "music", true, null, null, null),
+        };
+
+        var scanner = new SteamLibraryScanner();
+        var games = scanner.Scan(new SteamInstallation(primarySteam, null, null, 0), metadata);
+
+        Assert.Equal(2, games.Count);
+        var cs2 = Assert.Single(games, g => g.AppId == 730);
+        Assert.Equal("Counter-Strike 2", cs2.Name);
+        Assert.True(cs2.IsStandardGame);
+        Assert.True(cs2.IsOwned);
+        Assert.Equal("abc123/header.jpg", cs2.HeaderImageAsset);
+
+        var ost = Assert.Single(games, g => g.AppId == 300001);
+        Assert.Equal("Some Soundtrack", ost.Name);
+        Assert.False(ost.IsStandardGame);
+        Assert.Equal("music", ost.AppType);
+    }
+
+    [Fact]
+    public void LocalMetadataCache_SaveAndLoad_RoundTripsCleanly()
+    {
+        string cacheFile = Path.Combine(_rootDir, "meta", "app_metadata.json");
+        var cache = new LocalMetadataCache(cacheFile);
+
+        var original = new Dictionary<uint, SteamAppMetadata>
+        {
+            [440] = new(440, "Team Fortress 2", "game", true, "header.jpg", "capsule.jpg", "logo123"),
+            [105600] = new(105600, "Terraria", "game", true, null, null, null),
+        };
+
+        cache.Save(original);
+        var loaded = cache.Load();
+
+        Assert.Equal(2, loaded.Count);
+        Assert.Equal("Team Fortress 2", loaded[440].Name);
+        Assert.Equal("header.jpg", loaded[440].HeaderImageAsset);
+        Assert.Equal("Terraria", loaded[105600].Name);
+    }
+
     private static void WriteMinimalSchema(string path, string appId, string gameName)
     {
         using var fs = File.Create(path);

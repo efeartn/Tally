@@ -6,7 +6,8 @@ using Tally.Core.Abstractions;
 namespace Tally.Core.Services;
 
 /// <summary>
-/// Fetches and caches Steam game header images and achievement icons under %LocalAppData%\Tally\cache.
+/// Resolves Steam header artwork in-place from local Steam librarycache first (zero network/disk duplication),
+/// falling back to Steam public CDN (including modern hashed header/capsule paths) cached under %LocalAppData%\Tally\cache.
 /// </summary>
 public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
 {
@@ -22,7 +23,11 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
 
         if (messageHandler is not null)
         {
-            _httpClient = new HttpClient(messageHandler, disposeHandler: false);
+            _httpClient = new HttpClient(messageHandler, disposeHandler: false)
+            {
+                Timeout = TimeSpan.FromSeconds(8),
+                MaxResponseContentBufferSize = 10 * 1024 * 1024,
+            };
             _ownsHttpClient = true;
         }
         else
@@ -32,7 +37,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
                 Timeout = TimeSpan.FromSeconds(8),
                 MaxResponseContentBufferSize = 10 * 1024 * 1024,
             };
-            string version = typeof(LocalArtworkCacheService).Assembly.GetName().Version?.ToString(3) ?? "0.1.0";
+            string version = typeof(LocalArtworkCacheService).Assembly.GetName().Version?.ToString(3) ?? "0.2.0";
             _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd($"Tally/{version} (+https://github.com/efeartn/Tally)");
             _ownsHttpClient = true;
         }
@@ -40,7 +45,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
 
     public string CacheDirectory { get; }
 
-    public async Task<string?> GetGameHeaderPathAsync(uint appId, string? steamInstallPath, CancellationToken ct = default)
+    public string? TryGetLocalHeaderPath(uint appId, string? steamInstallPath)
     {
         if (appId == 0)
         {
@@ -48,50 +53,85 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
         }
 
         string appStr = appId.ToString(CultureInfo.InvariantCulture);
+
+        // 1. Prefer Steam's already-cached local librarycache in-place (instant, zero disk duplication!)
+        if (!string.IsNullOrWhiteSpace(steamInstallPath))
+        {
+            string libCache = Path.Combine(steamInstallPath, "appcache", "librarycache");
+            string[] localCandidates =
+            [
+                Path.Combine(libCache, appStr, "header.jpg"),
+                Path.Combine(libCache, $"{appStr}_header.jpg"),
+                Path.Combine(libCache, appStr, "capsule_616x353.jpg"),
+                Path.Combine(libCache, appStr, "library_header.jpg"),
+            ];
+
+            foreach (string candidate in localCandidates)
+            {
+                if (TryIsNonEmptyFile(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        // 2. Check Tally's own downloaded header cache
         string destPath = Path.Combine(CacheDirectory, "headers", $"{appStr}.jpg");
-        if (File.Exists(destPath) && new FileInfo(destPath).Length > 0)
+        if (TryIsNonEmptyFile(destPath))
         {
             return destPath;
         }
+
+        return null;
+    }
+
+    public async Task<string?> GetGameHeaderPathAsync(
+        uint appId,
+        string? steamInstallPath,
+        string? headerImageAsset = null,
+        string? capsuleImageAsset = null,
+        CancellationToken ct = default)
+    {
+        if (appId == 0)
+        {
+            return null;
+        }
+
+        string? localExisting = TryGetLocalHeaderPath(appId, steamInstallPath);
+        if (!string.IsNullOrEmpty(localExisting))
+        {
+            return localExisting;
+        }
+
+        string appStr = appId.ToString(CultureInfo.InvariantCulture);
+        string destPath = Path.Combine(CacheDirectory, "headers", $"{appStr}.jpg");
 
         var keyLock = _keyLocks.GetOrAdd(destPath, _ => new SemaphoreSlim(1, 1));
         await keyLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (File.Exists(destPath) && new FileInfo(destPath).Length > 0)
+            string? recheck = TryGetLocalHeaderPath(appId, steamInstallPath);
+            if (!string.IsNullOrEmpty(recheck))
             {
-                return destPath;
+                return recheck;
             }
 
-            // 1. Prefer Steam's already-downloaded local library cache when available
-            if (!string.IsNullOrWhiteSpace(steamInstallPath))
+            var urls = new List<string>(4);
+            if (!string.IsNullOrWhiteSpace(headerImageAsset))
             {
-                string libCache = Path.Combine(steamInstallPath, "appcache", "librarycache");
-                string[] localCandidates =
-                [
-                    Path.Combine(libCache, $"{appStr}_header.jpg"),
-                    Path.Combine(libCache, appStr, "header.jpg"),
-                ];
-
-                foreach (string candidate in localCandidates)
-                {
-                    if (File.Exists(candidate) && new FileInfo(candidate).Length > 0)
-                    {
-                        EnsureDirectory(destPath);
-                        File.Copy(candidate, destPath, overwrite: true);
-                        return destPath;
-                    }
-                }
+                string cleanAsset = headerImageAsset.Trim().TrimStart('/');
+                urls.Add($"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{appStr}/{cleanAsset}");
+            }
+            if (!string.IsNullOrWhiteSpace(capsuleImageAsset))
+            {
+                string cleanAsset = capsuleImageAsset.Trim().TrimStart('/');
+                urls.Add($"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{appStr}/{cleanAsset}");
             }
 
-            // 2. Fetch from Steam public static CDN (no credentials or API keys needed)
-            string[] urls =
-            [
-                $"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{appStr}/header.jpg",
-                $"https://cdn.cloudflare.steamstatic.com/steam/apps/{appStr}/header.jpg",
-            ];
+            urls.Add($"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{appStr}/header.jpg");
+            urls.Add($"https://cdn.cloudflare.steamstatic.com/steam/apps/{appStr}/header.jpg");
 
-            foreach (string url in urls)
+            foreach (string url in urls.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 if (await TryDownloadAtomicAsync(url, destPath, ct).ConfigureAwait(false))
                 {
@@ -132,7 +172,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
 
         string appStr = appId.ToString(CultureInfo.InvariantCulture);
         string destPath = Path.Combine(CacheDirectory, "icons", appStr, safeName);
-        if (File.Exists(destPath) && new FileInfo(destPath).Length > 0)
+        if (TryIsNonEmptyFile(destPath))
         {
             return destPath;
         }
@@ -141,7 +181,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
         await keyLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (File.Exists(destPath) && new FileInfo(destPath).Length > 0)
+            if (TryIsNonEmptyFile(destPath))
             {
                 return destPath;
             }
@@ -155,6 +195,8 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
         }
     }
 
+    private const int MaxImageBytes = 10 * 1024 * 1024;
+
     private async Task<bool> TryDownloadAtomicAsync(string url, string destinationPath, CancellationToken ct)
     {
         string tempPath = destinationPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -166,8 +208,28 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
                 return false;
             }
 
-            byte[] bytes = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
-            if (bytes.Length == 0)
+            if (response.Content.Headers.ContentLength is { } contentLength && contentLength > MaxImageBytes)
+            {
+                return false;
+            }
+
+            await using var remoteStream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var ms = new MemoryStream();
+            byte[] buffer = new byte[16384];
+            int total = 0;
+            int read;
+            while ((read = await remoteStream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+            {
+                total += read;
+                if (total > MaxImageBytes)
+                {
+                    return false;
+                }
+                ms.Write(buffer, 0, read);
+            }
+
+            byte[] bytes = ms.ToArray();
+            if (!LooksLikeSupportedImage(bytes))
             {
                 return false;
             }
@@ -187,6 +249,39 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
             TryDeleteFile(tempPath);
             return false;
         }
+    }
+
+    private static bool TryIsNonEmptyFile(string path)
+    {
+        try
+        {
+            return File.Exists(path) && new FileInfo(path).Length > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool LooksLikeSupportedImage(byte[] data)
+    {
+        if (data.Length < 4)
+        {
+            return false;
+        }
+
+        // JPEG (FF D8), PNG (89 50 4E 47), GIF (47 49 46 38), WebP (RIFF....WEBP)
+        if (data[0] == 0xFF && data[1] == 0xD8) return true;
+        if (data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47) return true;
+        if (data[0] == 0x47 && data[1] == 0x49 && data[2] == 0x46 && data[3] == 0x38) return true;
+        if (data.Length >= 12 &&
+            data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F' &&
+            data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P')
+        {
+            return true;
+        }
+
+        return false;
     }
 
     private static void EnsureDirectory(string filePath)
