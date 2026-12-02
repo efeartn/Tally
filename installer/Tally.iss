@@ -35,6 +35,12 @@ SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
 RestartApplications=yes
+VersionInfoVersion={#MyAppVersion}.0
+VersionInfoCompany=Tally Contributors
+VersionInfoDescription=Tally Setup Installer (Steam Achievement Manager & Multi-Game Idler)
+VersionInfoProductName=Tally
+VersionInfoProductVersion={#MyAppVersion}
+VersionInfoCopyright=Copyright (c) 2026 Tally Contributors (GNU GPLv3)
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

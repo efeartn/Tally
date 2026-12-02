@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Latest Releases & Checksums
+    url: https://github.com/efeartn/Tally/releases/latest
+    about: Download Setup Installer or Portable single-file releases and verify SHA256SUMS.txt
+  - name: README & FAQ
+    url: https://github.com/efeartn/Tally#faq
+    about: Check SmartScreen guidance, Setup vs Portable info, VAC safety, and auto-updater answers

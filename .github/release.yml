@@ -1,0 +1,26 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+    authors:
+      - dependabot[bot]
+  categories:
+    - title: Features
+      labels:
+        - enhancement
+        - feature
+    - title: Bug Fixes
+      labels:
+        - bug
+    - title: Performance & UI
+      labels:
+        - performance
+        - ui
+    - title: Security & Safety
+      labels:
+        - security
+    - title: Documentation & CI
+      labels:
+        - documentation
+        - ci
+        - dependencies

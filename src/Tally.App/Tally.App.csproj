@@ -13,11 +13,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>12</LangVersion>
     <PlatformTarget>x64</PlatformTarget>
-    <Product>Tally</Product>
+    <AssemblyTitle>Tally</AssemblyTitle>
     <Description>Minimalist FOSS Steam Achievement Manager and Pure Local Multi-Game Idler</Description>
-    <Version>0.2.1</Version>
-    <Authors>Tally Contributors</Authors>
-    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
   </PropertyGroup>
 
   <ItemGroup>

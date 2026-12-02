@@ -1,32 +1,45 @@
 # Contributing to Tally
 
-Thank you for contributing to **Tally**! All contributions are licensed under the **GNU General Public License v3.0** ([LICENSE](LICENSE)).
+Thank you for helping improve **Tally**! Every contribution must preserve Tally's core principles: **GNU GPLv3 FOSS**, **pure-local zero-login operation**, **low CPU/RAM overhead**, and **zero bundled proprietary Valve binaries**.
 
-## Development Environment
+---
 
-1. **Windows 10 / 11 (x64)** with **.NET 8 SDK** (`8.0.x`).
-2. **Python 3.10+** with **Pillow** (`pip install pillow`) if you modify `scripts/generate_icons.py` and need to regenerate `assets/tally.*`.
-3. Verify everything builds and passes locally before submitting a PR:
+## Prerequisites
+
+- **Windows 10 / 11 (x64)**
+- **.NET 8 SDK** (`8.0.x`)
+- **Steam Desktop Client** installed locally *(only required for runtime verification; unit tests run headlessly without Steam)*
+- **Inno Setup 6** *(optional; only needed to compile `Tally-Setup-win-x64.exe`)*
+
+---
+
+## Building & Testing Locally
 
 ```powershell
+# Restore packages
 dotnet restore Tally.sln
+
+# Build Release (must compile cleanly with 0 warnings)
 dotnet build Tally.sln -c Release --no-restore
+
+# Run all unit & integration tests
 dotnet test Tally.sln -c Release --no-build --verbosity normal
 ```
 
-## Architecture Guidelines
+---
 
-- **Keep `Tally.Core` Platform-Agnostic:** Do not introduce Windows Registry calls, Win32 P/Invoke, WinForms, or WPF dependencies into `src/Tally.Core`.
-- **Isolate OS Integrations:** Place all Windows-specific interop inside `src/Tally.App/Platform/Windows/` behind the interfaces in `src/Tally.Core/Abstractions/`.
-- **Never Commit Proprietary Binaries:** Do not commit `steamclient64.dll`, `steamclient.dll`, `steam_api*.dll`, or real user `.vdf`/`.acf`/`.bin` cache files. Construct synthetic fixtures in tests or temp directories.
-- **Keep Tests Headless CI-Safe:** Every test in `src/Tally.Tests` must run reliably on `windows-latest` GitHub Actions runners without Steam installed.
+## Architecture & Coding Rules
 
-## Commit Conventions
+1. **Keep `Tally.Core` Cross-Platform:** Never reference Win32 P/Invoke, `Microsoft.Win32`, WPF, or WinForms inside `src/Tally.Core/`. Keep OS-specific implementations strictly inside `src/Tally.App/Platform/Windows/` behind interfaces defined in `src/Tally.Core/Abstractions/PlatformAbstractions.cs`.
+2. **Never Bundle Valve Binaries or Secrets:** Never commit `steamclient64.dll`, `steamclient.dll`, local `UserGameStatsSchema_*.bin` captures, VDF/ACF dumps containing user data, passwords, tokens, or API keys.
+3. **Read-Only Live Testing:** When testing `steamclient64.dll` locally, stick to read-only `appId = 0` checks (`--resolve-apps`); never modify real user achievements/stats in automated tests.
+4. **Performance Matters:** Avoid UI-thread polling, unbounded image caches, or `Process.GetProcesses()` sweeps; keep virtualized collections and `ConfigureAwait(false)` intact in background paths.
 
-Use clean [Conventional Commits](https://www.conventionalcommits.org/):
-- `feat(core): ...`, `feat(windows): ...`, `feat(ui): ...`
-- `fix(...): ...`
-- `test: ...`
-- `docs: ...`
-- `ci: ...`
-- `chore: ...`
+---
+
+## Pull Request Checklist
+
+- [ ] `dotnet build Tally.sln -c Release --no-restore` succeeds with **0 warnings** and **0 errors**.
+- [ ] `dotnet test Tally.sln -c Release --no-build --verbosity normal` passes completely (new features/bug fixes include tests).
+- [ ] No Valve DLLs, binaries, or personal Steam cache files are included in the diff.
+- [ ] Code changes respect the GPL-3.0-or-later license and portability boundary (`Tally.Core` vs `Platform/Windows`).

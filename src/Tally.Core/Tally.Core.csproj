@@ -4,8 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>12</LangVersion>
-    <Product>Tally</Product>
-    <Authors>Tally Contributors</Authors>
-    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <AssemblyTitle>Tally.Core</AssemblyTitle>
+    <Description>Platform-agnostic core engine for Tally (VDF parsers, Steam library scanner, schema parser, updater, and idler coordinator)</Description>
   </PropertyGroup>
 </Project>

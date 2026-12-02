@@ -1,0 +1,23 @@
+* text=auto
+
+# Consistent LF for source, project definitions, XAML, YAML, JSON, SVG, and Markdown
+*.cs text eol=lf
+*.csproj text eol=lf
+*.props text eol=lf
+*.xaml text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.svg text eol=lf
+
+# Windows-native solution, Inno Setup scripts, and PowerShell scripts
+*.sln text eol=crlf
+*.iss text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files
+*.png binary
+*.ico binary
+*.exe binary
+*.dll binary

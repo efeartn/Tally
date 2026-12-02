@@ -1,0 +1,27 @@
+name: Feature Request
+description: Suggest an improvement or new capability for Tally
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation
+      description: What workflow or pain point does this address?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How should Tally behave while remaining pure-local and lightweight?
+    validations:
+      required: true
+  - type: checkboxes
+    id: alignment
+    attributes:
+      label: Constraints Check
+      options:
+        - label: Works strictly locally without Steam passwords, 2FA codes, cookies, or Web API keys.
+          required: true

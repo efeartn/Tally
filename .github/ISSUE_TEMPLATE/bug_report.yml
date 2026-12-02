@@ -1,0 +1,63 @@
+name: Bug Report
+description: Report a crash, Steam metadata issue, image bug, or UI problem in Tally
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Note that Tally is pure-local and never uses Steam logins or Web API keys—please do not paste personal account IDs or sensitive logs.
+  - type: input
+    id: tally_version
+    attributes:
+      label: Tally Version
+      description: Shown in the top-left badge (e.g., v0.2.1).
+      placeholder: "v0.2.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: install_mode
+    attributes:
+      label: Installation Mode
+      options:
+        - Setup Installer (Tally-Setup-win-x64.exe)
+        - Portable Single-File (Tally-Portable-win-x64.exe)
+        - Built from Source
+    validations:
+      required: true
+  - type: input
+    id: windows_version
+    attributes:
+      label: Windows Version
+      placeholder: "Windows 11 24H2 (x64)"
+    validations:
+      required: true
+  - type: dropdown
+    id: steam_status
+    attributes:
+      label: Steam Client Status
+      options:
+        - Steam running & logged in
+        - Steam running offline
+        - Steam closed / not running
+    validations:
+      required: true
+  - type: textarea
+    id: repro_steps
+    attributes:
+      label: Steps to Reproduce
+      description: Describe the exact steps or AppID involved.
+      placeholder: |
+        1. Launch Tally with Steam running...
+        2. Click on...
+        3. Observe...
+    validations:
+      required: true
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: Expected vs. Actual Behavior
+      placeholder: Expected to see..., but instead observed...
+    validations:
+      required: true

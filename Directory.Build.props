@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <Version Condition="'$(Version)' == ''">0.2.1</Version>
+    <Product>Tally</Product>
+    <Company>Tally Contributors</Company>
+    <Authors>Tally Contributors</Authors>
+    <Copyright>Copyright (c) 2026 Tally Contributors (GPL-3.0-or-later)</Copyright>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/efeartn/Tally</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/efeartn/Tally</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>steam;steam-achievements;steam-idler;windows;wpf;dotnet;foss;gplv3</PackageTags>
+    <NeutralLanguage>en-US</NeutralLanguage>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+</Project>
