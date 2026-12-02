@@ -9,10 +9,10 @@ public enum AppSection
 
 public enum LibraryFilterKind
 {
-    All,
+    Games,
     Installed,
-    Known,
     Idling,
+    All,
 }
 
 public enum AchievementFilterKind

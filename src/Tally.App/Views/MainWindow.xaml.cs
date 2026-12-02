@@ -19,6 +19,7 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        SizeChanged += OnWindowSizeChanged;
     }
 
     public void AllowRealClose() => _allowRealClose = true;
@@ -27,6 +28,7 @@ public partial class MainWindow : Window
     {
         base.OnSourceInitialized(e);
         EnableImmersiveDarkTitlebar();
+        _viewModel.UpdateViewportWidth(ActualWidth);
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -46,6 +48,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        SizeChanged -= OnWindowSizeChanged;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         base.OnClosed(e);
 
@@ -53,6 +56,11 @@ public partial class MainWindow : Window
         {
             tallyApp.ExitApplication();
         }
+    }
+
+    private void OnWindowSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _viewModel.UpdateViewportWidth(e.NewSize.Width);
     }
 
     private void EnableImmersiveDarkTitlebar()
@@ -87,6 +95,30 @@ public partial class MainWindow : Window
         if (ReferenceEquals(e.OriginalSource, sender))
         {
             _viewModel.CloseQuickSwitcherCommand.Execute(null);
+        }
+    }
+
+    private void OnUpdateBackdropMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, sender) && !_viewModel.IsDownloadingUpdate)
+        {
+            _viewModel.CloseUpdateModalCommand.Execute(null);
+        }
+    }
+
+    private void OnResetBackdropMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, sender))
+        {
+            _viewModel.CancelResetStatsCommand.Execute(null);
+        }
+    }
+
+    private void OnGameTileMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: GameItemViewModel game })
+        {
+            _viewModel.OpenGameForManagementCommand.Execute(game.AppId);
         }
     }
 

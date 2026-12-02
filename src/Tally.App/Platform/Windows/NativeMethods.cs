@@ -7,6 +7,7 @@ internal static class NativeMethods
 {
     public const uint LOAD_WITH_ALTERED_SEARCH_PATH = 0x00000008;
     public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    public const uint TH32CS_SNAPPROCESS = 0x00000002;
     public const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
     public const int JobObjectExtendedLimitInformation = 9;
     public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
@@ -56,8 +57,44 @@ internal static class NativeMethods
         [Out] char[] lpExeName,
         ref int lpdwSize);
 
+    [DllImport("kernel32.dll", EntryPoint = "CreateToolhelp32Snapshot", SetLastError = true, ExactSpelling = true)]
+    public static extern SafeSnapshotHandle CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
+
+    [DllImport("kernel32.dll", EntryPoint = "Process32FirstW", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool Process32First(SafeSnapshotHandle hSnapshot, ref PROCESSENTRY32W lppe);
+
+    [DllImport("kernel32.dll", EntryPoint = "Process32NextW", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool Process32Next(SafeSnapshotHandle hSnapshot, ref PROCESSENTRY32W lppe);
+
     [DllImport("dwmapi.dll", EntryPoint = "DwmSetWindowAttribute", ExactSpelling = true)]
     public static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
+}
+
+internal sealed class SafeSnapshotHandle : SafeHandleZeroOrMinusOneIsInvalid
+{
+    private SafeSnapshotHandle() : base(ownsHandle: true)
+    {
+    }
+
+    protected override bool ReleaseHandle() => NativeMethods.CloseHandle(handle);
+}
+
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+internal struct PROCESSENTRY32W
+{
+    public uint dwSize;
+    public uint cntUsage;
+    public uint th32ProcessID;
+    public UIntPtr th32DefaultHeapID;
+    public uint th32ModuleID;
+    public uint cntThreads;
+    public uint th32ParentProcessID;
+    public int pcPriClassBase;
+    public uint dwFlags;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+    public string szExeFile;
 }
 
 internal sealed class SafeJobObjectHandle : SafeHandleZeroOrMinusOneIsInvalid

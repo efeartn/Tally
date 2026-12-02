@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -7,6 +8,8 @@ using Tally.Core.Abstractions;
 using Tally.Core.Library;
 using Tally.Core.Models;
 using Tally.Core.Services;
+using Tally.Core.Settings;
+using Tally.Core.Updates;
 
 namespace Tally.App.ViewModels;
 
@@ -18,6 +21,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly IdlerCoordinator _idlerCoordinator;
     private readonly IGameProcessGuard _processGuard;
     private readonly IArtworkCacheService _artworkCache;
+    private readonly ISteamMetadataResolver? _metadataResolver;
+    private readonly LocalMetadataCache _metadataCache;
+    private readonly AppSettingsStore _settingsStore;
+    private readonly IUpdateService? _updateService;
+    private readonly IUpdateApplier? _updateApplier;
     private readonly ITimeProvider _timeProvider;
     private readonly Action<Action> _dispatchToUi;
     private readonly AchievementSessionEditor _sessionEditor = new();
@@ -26,13 +34,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly List<AchievementItemViewModel> _allAchievements = [];
     private readonly List<StatItemViewModel> _allStats = [];
 
+    private AppSettings _settings;
+    private Dictionary<uint, SteamAppMetadata> _knownMetadata = [];
     private CancellationTokenSource? _iconLoadCts;
     private CancellationTokenSource? _headerLoadCts;
     private CancellationTokenSource? _gameLoadCts;
+    private CancellationTokenSource? _metadataCts;
+    private CancellationTokenSource? _updateCheckCts;
+    private CancellationTokenSource? _updateCts;
+
     private string? _steamInstallPath;
     private uint? _activeManagerAppId;
     private int _gameLoadSequence;
+    private int _isPollingEnvironment;
+    private int _isUpdateCheckInFlight;
     private bool _hasLoadedSnapshot;
+    private bool _hasResolvedMetadataThisSession;
+    private bool _suppressSectionSideEffects;
     private bool _disposed;
 
     public MainViewModel(
@@ -42,6 +60,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IdlerCoordinator idlerCoordinator,
         IGameProcessGuard processGuard,
         IArtworkCacheService artworkCache,
+        ISteamMetadataResolver? metadataResolver = null,
+        LocalMetadataCache? metadataCache = null,
+        AppSettingsStore? settingsStore = null,
+        IUpdateService? updateService = null,
+        IUpdateApplier? updateApplier = null,
         ITimeProvider? timeProvider = null,
         Action<Action>? dispatchToUi = null)
     {
@@ -51,15 +74,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _idlerCoordinator = idlerCoordinator ?? throw new ArgumentNullException(nameof(idlerCoordinator));
         _processGuard = processGuard ?? throw new ArgumentNullException(nameof(processGuard));
         _artworkCache = artworkCache ?? throw new ArgumentNullException(nameof(artworkCache));
+        _metadataResolver = metadataResolver;
+        _metadataCache = metadataCache ?? new LocalMetadataCache();
+        _settingsStore = settingsStore ?? new AppSettingsStore();
+        _updateService = updateService;
+        _updateApplier = updateApplier;
         _timeProvider = timeProvider ?? SystemTimeProvider.Instance;
         _dispatchToUi = dispatchToUi ?? (action => action());
 
+        _settings = _settingsStore.Load();
+        _useGridView = _settings.UseGridView;
+        _autoCheckUpdates = _settings.AutoCheckUpdates;
+
         AppVersionText = ResolveAppVersionText();
+        InstallModeBadge = _updateService?.CurrentInstallKind == TallyInstallKind.Setup ? "Setup" : "Portable";
         _idlerCoordinator.SessionsChanged += OnIdlerSessionsChanged;
     }
 
     public string AppVersionText { get; }
+    public string InstallModeBadge { get; }
+
     public ObservableCollection<GameItemViewModel> FilteredGames { get; } = [];
+    public ObservableCollection<GameRowGroup> FilteredGameRows { get; } = [];
     public ObservableCollection<AchievementItemViewModel> FilteredAchievements { get; } = [];
     public ObservableCollection<StatItemViewModel> FilteredStats { get; } = [];
     public ObservableCollection<IdlerSessionViewModel> ActiveIdlerSessions { get; } = [];
@@ -99,13 +135,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string _librarySearchQuery = string.Empty;
 
     [ObservableProperty]
-    private LibraryFilterKind _libraryFilter = LibraryFilterKind.All;
+    private LibraryFilterKind _libraryFilter = LibraryFilterKind.Games;
+
+    [ObservableProperty]
+    private bool _useGridView;
+
+    [ObservableProperty]
+    private int _gridColumns = 4;
+
+    [ObservableProperty]
+    private bool _isResolvingMetadata;
 
     [ObservableProperty]
     private string _manualAppIdText = string.Empty;
 
     [ObservableProperty]
-    private string _librarySummaryText = "Scanning local library...";
+    private string _librarySummaryText = "Scanning Steam library...";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedGame))]
@@ -147,6 +192,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private string _achievementSummaryText = string.Empty;
+
+    [ObservableProperty]
+    private int _unlockedAchievementCount;
+
+    [ObservableProperty]
+    private int _totalAchievementCount;
+
+    [ObservableProperty]
+    private double _unlockProgressPercent;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowManagerFooter))]
@@ -195,27 +249,143 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _confirmResetIncludeAchievements;
 
+    // Auto-update state
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAvailableUpdate))]
+    [NotifyPropertyChangedFor(nameof(UpdateAssetSizeText))]
+    [NotifyPropertyChangedFor(nameof(UpdateActionLabel))]
+    [NotifyCanExecuteChangedFor(nameof(DownloadAndApplyUpdateCommand))]
+    private UpdateInfo? _availableUpdate;
+
+    [ObservableProperty]
+    private bool _isUpdateModalOpen;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CheckForUpdatesCommand))]
+    private bool _isCheckingForUpdates;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(DownloadAndApplyUpdateCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CloseUpdateModalCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SkipAvailableUpdateCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CheckForUpdatesCommand))]
+    private bool _isDownloadingUpdate;
+
+    [ObservableProperty]
+    private double _updateDownloadProgress;
+
+    [ObservableProperty]
+    private string? _updateStatusText;
+
+    [ObservableProperty]
+    private bool _autoCheckUpdates;
+
+    [ObservableProperty]
+    private string? _globalNoticeText;
+
     public bool HasSelectedGame => SelectedGameAppId > 0;
     public bool HasActiveIdlerSessions => ActiveIdlerCount > 0;
+    public bool HasAvailableUpdate => AvailableUpdate is not null;
     public bool ShowManagerFooter => HasPendingChanges || IsCommitting || !string.IsNullOrWhiteSpace(StatusFeedbackText);
+
+    public string UpdateAssetSizeText => AvailableUpdate is { AssetSizeBytes: > 0 } u
+        ? $"{u.AssetSizeBytes / (1024.0 * 1024.0):0.1} MB"
+        : string.Empty;
+
+    public string UpdateActionLabel => AvailableUpdate?.InstallKind == TallyInstallKind.Setup
+        ? "Download & Install Update"
+        : "Download & Restart";
+
     public string? CommitBlockedReason =>
         !IsSteamConnected ? "Steam client is offline — start Steam to commit changes." :
         HasRunningGameWarning ? "A game process is running — close all games before committing changes." :
         HasStatValidationErrors ? "Fix stat validation errors before committing." :
         null;
-    public string IdlerCapacityText => $"{ActiveIdlerCount} / {IdlerCoordinator.MaxConcurrentSessions} active";
+
+    public string IdlerCapacityText => $"{ActiveIdlerCount} / {IdlerCoordinator.MaxConcurrentSessions}";
 
     public event EventHandler? MinimizeToTrayRequested;
     public event EventHandler<(int IdlingCount, bool IsSteamConnected)>? TrayStatusChanged;
+    public event EventHandler? ExitForUpdateRequested;
 
     public void Initialize()
     {
-        PollEnvironment();
+        _knownMetadata = _metadataCache.Load();
+        PollEnvironmentSync(includeProcessScan: false);
         RefreshLibrary();
         SyncIdlerSessions();
+        _ = PollEnvironmentAsync(includeProcessScan: true);
     }
 
-    public void PollEnvironment()
+    public void UpdateViewportWidth(double width)
+    {
+        if (double.IsNaN(width) || width <= 0)
+        {
+            return;
+        }
+
+        int targetCols = width >= 1340 ? 5 : width >= 1040 ? 4 : width >= 780 ? 3 : 2;
+        if (targetCols != GridColumns)
+        {
+            GridColumns = targetCols;
+            RebuildGameRows();
+        }
+    }
+
+    public async Task PollEnvironmentAsync(bool includeProcessScan)
+    {
+        if (_disposed || Interlocked.CompareExchange(ref _isPollingEnvironment, 1, 0) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var modelsSnapshot = includeProcessScan
+                ? _allGames.Select(g => g.Model).ToList()
+                : null;
+
+            var (status, check) = await Task.Run(() =>
+            {
+                var st = _steamLocator.GetClientStatus();
+                RunningGameCheckResult? chk = modelsSnapshot is not null
+                    ? _processGuard.CheckRunningGames(modelsSnapshot, _workerSupervisor.IsWorkerPid)
+                    : null;
+                return (st, chk);
+            }).ConfigureAwait(false);
+
+            if (_disposed)
+            {
+                return;
+            }
+
+            _dispatchToUi(() =>
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                bool wasConnected = IsSteamConnected;
+                ApplyEnvironmentResults(status, check);
+
+                if (!wasConnected && IsSteamConnected && !_hasResolvedMetadataThisSession)
+                {
+                    _ = ResolveLibraryMetadataAsync();
+                }
+            });
+        }
+        catch
+        {
+            // Keep background polling completely resilient.
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _isPollingEnvironment, 0);
+        }
+    }
+
+    private void PollEnvironmentSync(bool includeProcessScan = true)
     {
         if (_disposed)
         {
@@ -223,27 +393,36 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         var status = _steamLocator.GetClientStatus();
+        RunningGameCheckResult? check = includeProcessScan
+            ? _processGuard.CheckRunningGames(_allGames.Select(g => g.Model).ToList(), _workerSupervisor.IsWorkerPid)
+            : null;
+        ApplyEnvironmentResults(status, check);
+    }
+
+    private void ApplyEnvironmentResults(SteamClientStatus status, RunningGameCheckResult? check)
+    {
         IsSteamInstalled = status.IsInstalled;
         IsSteamConnected = status.IsRunning;
         SteamStatusText = status.StatusText;
         _steamInstallPath = status.InstallPath;
 
-        var gameModels = _allGames.Select(g => g.Model).ToList();
-        var check = _processGuard.CheckRunningGames(gameModels, _workerSupervisor.IsWorkerPid);
-        HasRunningGameWarning = check.HasRunningGames;
-        HasVacWarning = check.HasVacProtectedGame;
+        if (check is not null)
+        {
+            HasRunningGameWarning = check.HasRunningGames;
+            HasVacWarning = check.HasVacProtectedGame;
 
-        if (check.HasRunningGames)
-        {
-            var first = check.Warnings[0];
-            string gameLabel = first.MatchedGameName ?? first.ProcessName;
-            RunningGameWarningMessage = check.HasVacProtectedGame
-                ? $"VAC-protected process detected ({gameLabel}, PID {first.ProcessId}). Stat commits are blocked until all games exit."
-                : $"Game process detected ({gameLabel}, PID {first.ProcessId}). Close running games before modifying Steam stats.";
-        }
-        else
-        {
-            RunningGameWarningMessage = null;
+            if (check.HasRunningGames)
+            {
+                var first = check.Warnings[0];
+                string gameLabel = first.MatchedGameName ?? first.ProcessName;
+                RunningGameWarningMessage = check.HasVacProtectedGame
+                    ? $"VAC-protected process detected ({gameLabel}, PID {first.ProcessId}). Commits blocked until games exit."
+                    : $"Running game detected ({gameLabel}, PID {first.ProcessId}). Close it before committing changes.";
+            }
+            else
+            {
+                RunningGameWarningMessage = null;
+            }
         }
 
         CommitChangesCommand.NotifyCanExecuteChanged();
@@ -264,16 +443,255 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             session.UpdateTimers(now);
         }
 
+        var sessionById = ActiveIdlerSessions.ToDictionary(s => s.AppId, s => s.ElapsedText);
         foreach (var game in _allGames)
         {
-            var active = ActiveIdlerSessions.FirstOrDefault(s => s.AppId == game.AppId);
-            if (active is not null)
+            if (sessionById.TryGetValue(game.AppId, out string? elapsed))
             {
-                game.IdleElapsedText = active.ElapsedText;
+                game.IdleElapsedText = elapsed;
             }
         }
 
         await _idlerCoordinator.CheckAutoStopTimersAsync();
+    }
+
+    public async Task CheckForUpdatesOnStartupAsync()
+    {
+        if (_disposed || _updateService is null || !AutoCheckUpdates)
+        {
+            return;
+        }
+
+        await CheckForUpdatesInternalAsync(isManual: false).ConfigureAwait(false);
+    }
+
+    private bool CanCheckForUpdates() => _updateService is not null && !IsCheckingForUpdates && !IsDownloadingUpdate;
+
+    [RelayCommand(CanExecute = nameof(CanCheckForUpdates))]
+    private Task CheckForUpdatesAsync() => CheckForUpdatesInternalAsync(isManual: true);
+
+    private async Task CheckForUpdatesInternalAsync(bool isManual)
+    {
+        if (_disposed || _updateService is null || Interlocked.CompareExchange(ref _isUpdateCheckInFlight, 1, 0) != 0)
+        {
+            return;
+        }
+
+        _updateCheckCts?.Cancel();
+        _updateCheckCts?.Dispose();
+        _updateCheckCts = new CancellationTokenSource();
+        var ct = _updateCheckCts.Token;
+
+        _dispatchToUi(() =>
+        {
+            IsCheckingForUpdates = true;
+            if (isManual)
+            {
+                GlobalNoticeText = "Checking for updates...";
+            }
+        });
+
+        try
+        {
+            var result = await _updateService.CheckForUpdateAsync(
+                AppVersionText,
+                skippedTag: _settings.SkippedUpdateTag,
+                ignoreSkipped: isManual,
+                ct: ct).ConfigureAwait(false);
+
+            if (_disposed || ct.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _dispatchToUi(() =>
+            {
+                if (_disposed || IsDownloadingUpdate)
+                {
+                    return;
+                }
+
+                if (result.IsUpdateAvailable && result.Update is not null)
+                {
+                    AvailableUpdate = result.Update;
+                    UpdateStatusText = null;
+                    UpdateDownloadProgress = 0;
+                    GlobalNoticeText = null;
+
+                    if (!IsResetConfirmationOpen)
+                    {
+                        IsQuickSwitcherOpen = false;
+                        IsUpdateModalOpen = true;
+                    }
+                }
+                else
+                {
+                    if (isManual)
+                    {
+                        AvailableUpdate = null;
+                        GlobalNoticeText = result.Message;
+                    }
+                }
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            // App shutting down or newer check started.
+        }
+        catch (Exception ex)
+        {
+            if (isManual && !_disposed)
+            {
+                _dispatchToUi(() => GlobalNoticeText = $"Update check failed: {ex.Message}");
+            }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _isUpdateCheckInFlight, 0);
+            if (!_disposed)
+            {
+                _dispatchToUi(() => IsCheckingForUpdates = false);
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void OpenUpdateModal()
+    {
+        if (AvailableUpdate is not null)
+        {
+            IsQuickSwitcherOpen = false;
+            IsResetConfirmationOpen = false;
+            IsUpdateModalOpen = true;
+        }
+    }
+
+    private bool CanCloseUpdateModal() => !IsDownloadingUpdate;
+
+    [RelayCommand(CanExecute = nameof(CanCloseUpdateModal))]
+    private void CloseUpdateModal() => IsUpdateModalOpen = false;
+
+    [RelayCommand(CanExecute = nameof(CanCloseUpdateModal))]
+    private void SkipAvailableUpdate()
+    {
+        if (IsDownloadingUpdate || AvailableUpdate is null)
+        {
+            return;
+        }
+
+        _settings = _settings with { SkippedUpdateTag = AvailableUpdate.LatestTag };
+        _settingsStore.Save(_settings);
+        IsUpdateModalOpen = false;
+        AvailableUpdate = null;
+        GlobalNoticeText = null;
+    }
+
+    [RelayCommand]
+    private void OpenReleasePage()
+    {
+        string url = AvailableUpdate?.ReleaseUrl ?? "https://github.com/efeartn/Tally/releases";
+        if (!url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
+        {
+            url = "https://github.com/efeartn/Tally/releases";
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = url,
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText = $"Could not open browser: {ex.Message}";
+        }
+    }
+
+    private bool CanDownloadAndApplyUpdate() =>
+        AvailableUpdate is not null &&
+        _updateService is not null &&
+        _updateApplier is not null &&
+        !IsDownloadingUpdate;
+
+    [RelayCommand(CanExecute = nameof(CanDownloadAndApplyUpdate))]
+    private async Task DownloadAndApplyUpdateAsync()
+    {
+        if (AvailableUpdate is null || _updateService is null || _updateApplier is null)
+        {
+            return;
+        }
+
+        var update = AvailableUpdate;
+        _updateCts?.Cancel();
+        _updateCts?.Dispose();
+        _updateCts = new CancellationTokenSource();
+
+        IsDownloadingUpdate = true;
+        UpdateDownloadProgress = 0;
+        UpdateStatusText = $"Downloading {update.AssetName}...";
+
+        bool downloadFinished = false;
+        try
+        {
+            var progress = new Progress<double>(pct =>
+            {
+                if (downloadFinished || _disposed)
+                {
+                    return;
+                }
+                UpdateDownloadProgress = pct;
+                UpdateStatusText = pct < 99.9
+                    ? $"Downloading {update.AssetName}... {pct:0}%"
+                    : "Verifying SHA-256 checksum...";
+            });
+
+            string verifiedPath = await _updateService.DownloadAndVerifyUpdateAsync(update, progress, _updateCts.Token);
+            downloadFinished = true;
+            UpdateDownloadProgress = 100;
+            UpdateStatusText = update.InstallKind == TallyInstallKind.Setup
+                ? "Verified! Launching Setup installer..."
+                : "Verified! Applying portable update and restarting...";
+
+            bool launched = _updateApplier.LaunchUpdateAndPrepareExit(verifiedPath, update.InstallKind);
+            if (!launched)
+            {
+                UpdateStatusText = "Downloaded & verified, but could not launch automatic updater in this environment. Use 'Open on GitHub' instead.";
+                return;
+            }
+
+            ExitForUpdateRequested?.Invoke(this, EventArgs.Empty);
+        }
+        catch (OperationCanceledException)
+        {
+            downloadFinished = true;
+            UpdateStatusText = "Update download canceled.";
+        }
+        catch (Exception ex)
+        {
+            downloadFinished = true;
+            UpdateStatusText = $"Update failed: {ex.Message}";
+        }
+        finally
+        {
+            IsDownloadingUpdate = false;
+        }
+    }
+
+    [RelayCommand]
+    private void DismissGlobalNotice() => GlobalNoticeText = null;
+
+    [RelayCommand]
+    private void ToggleGridView(string? mode)
+    {
+        UseGridView = !string.Equals(mode, "list", StringComparison.OrdinalIgnoreCase);
+    }
+
+    [RelayCommand]
+    private void BackToGames()
+    {
+        ActiveSection = AppSection.Library;
     }
 
     [RelayCommand]
@@ -283,7 +701,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _steamInstallPath = installation?.InstallPath;
 
         var discovered = installation is not null
-            ? _libraryScanner.Scan(installation)
+            ? _libraryScanner.Scan(installation, _knownMetadata)
             : [];
 
         _allGames.Clear();
@@ -292,17 +710,142 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var vm = new GameItemViewModel(game)
             {
                 IsIdling = _idlerCoordinator.IsIdling(game.AppId),
+                HeaderImagePath = _artworkCache.TryGetLocalHeaderPath(game.AppId, _steamInstallPath),
             };
             _allGames.Add(vm);
         }
 
-        int installedCount = _allGames.Count(g => g.IsInstalled);
-        LibrarySummaryText = installation is null
-            ? "Steam installation not found. You can still load an AppID manually once Steam is available."
-            : $"{_allGames.Count} games discovered ({installedCount} installed)";
-
+        UpdateLibrarySummaryText(installation is not null);
         ApplyLibraryFilter();
-        LoadLibraryHeadersAsync();
+        _ = ResolveLibraryMetadataAsync();
+    }
+
+    private async Task ResolveLibraryMetadataAsync()
+    {
+        if (_disposed || _metadataResolver is null || _allGames.Count == 0 || !IsSteamConnected)
+        {
+            LoadMissingLibraryHeadersAsync();
+            return;
+        }
+
+        _metadataCts?.Cancel();
+        _metadataCts?.Dispose();
+        _metadataCts = new CancellationTokenSource();
+        var ct = _metadataCts.Token;
+
+        var appIds = _allGames.Select(g => g.AppId).Distinct().ToList();
+        _dispatchToUi(() => IsResolvingMetadata = true);
+
+        try
+        {
+            var resolved = await _metadataResolver.ResolveMetadataAsync(appIds, ct).ConfigureAwait(false);
+            if (ct.IsCancellationRequested || _disposed)
+            {
+                return;
+            }
+
+            if (resolved.Count > 0)
+            {
+                _hasResolvedMetadataThisSession = true;
+                var mergedCache = new Dictionary<uint, SteamAppMetadata>(_knownMetadata);
+                foreach (var kv in resolved)
+                {
+                    mergedCache[kv.Key] = kv.Value;
+                }
+                _knownMetadata = mergedCache;
+                _metadataCache.Save(mergedCache);
+
+                _dispatchToUi(() =>
+                {
+                    if (_disposed || ct.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    var currentModels = _allGames.Select(g => g.Model).ToList();
+                    var enrichedModels = SteamLibraryScanner.MergeMetadata(currentModels, mergedCache);
+                    var existingById = _allGames.ToDictionary(g => g.AppId);
+
+                    _allGames.Clear();
+                    foreach (var model in enrichedModels)
+                    {
+                        if (existingById.TryGetValue(model.AppId, out var existingVm))
+                        {
+                            existingVm.UpdateFromModel(model);
+                            if (string.IsNullOrWhiteSpace(existingVm.HeaderImagePath))
+                            {
+                                existingVm.HeaderImagePath = _artworkCache.TryGetLocalHeaderPath(model.AppId, _steamInstallPath);
+                            }
+                            _allGames.Add(existingVm);
+                        }
+                        else
+                        {
+                            _allGames.Add(new GameItemViewModel(model)
+                            {
+                                IsIdling = _idlerCoordinator.IsIdling(model.AppId),
+                                HeaderImagePath = _artworkCache.TryGetLocalHeaderPath(model.AppId, _steamInstallPath),
+                            });
+                        }
+                    }
+
+                    if (SelectedGameAppId > 0 &&
+                        mergedCache.TryGetValue(SelectedGameAppId, out var selectedMeta) &&
+                        !string.IsNullOrWhiteSpace(selectedMeta.Name) &&
+                        SelectedGameTitle.StartsWith("App ", StringComparison.Ordinal))
+                    {
+                        SelectedGameTitle = selectedMeta.Name;
+                    }
+
+                    UpdateLibrarySummaryText(hasSteamInstall: _steamInstallPath is not null);
+                    ApplyLibraryFilter();
+                    LoadMissingLibraryHeadersAsync();
+                });
+            }
+            else
+            {
+                _dispatchToUi(() =>
+                {
+                    if (!_disposed && !ct.IsCancellationRequested)
+                    {
+                        LoadMissingLibraryHeadersAsync();
+                    }
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by newer refresh.
+        }
+        catch
+        {
+            _dispatchToUi(() =>
+            {
+                if (!_disposed && !ct.IsCancellationRequested)
+                {
+                    LoadMissingLibraryHeadersAsync();
+                }
+            });
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                _dispatchToUi(() => IsResolvingMetadata = false);
+            }
+        }
+    }
+
+    private void UpdateLibrarySummaryText(bool hasSteamInstall)
+    {
+        if (!hasSteamInstall)
+        {
+            LibrarySummaryText = "Steam not detected — open any game by AppID";
+            return;
+        }
+
+        int standardGames = _allGames.Count(g => g.IsStandardGame && (g.IsInstalled || g.IsOwned));
+        int installedCount = _allGames.Count(g => g.IsInstalled);
+        LibrarySummaryText = $"{standardGames} games · {installedCount} installed";
     }
 
     [RelayCommand]
@@ -337,10 +880,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ErrorBannerText = null;
         StatusFeedbackText = null;
         _hasLoadedSnapshot = false;
-        ActiveSection = AppSection.Achievements;
+
+        _suppressSectionSideEffects = true;
+        try
+        {
+            ActiveSection = AppSection.Achievements;
+        }
+        finally
+        {
+            _suppressSectionSideEffects = false;
+        }
+
+        var existingGame = _allGames.FirstOrDefault(g => g.AppId == appId);
         SelectedGameAppId = appId;
-        SelectedGameTitle = _allGames.FirstOrDefault(g => g.AppId == appId)?.Name ?? $"App {appId}";
-        SelectedGameHeaderPath = _allGames.FirstOrDefault(g => g.AppId == appId)?.HeaderImagePath;
+        SelectedGameTitle = existingGame?.Name
+            ?? (_knownMetadata.TryGetValue(appId, out var m) && !string.IsNullOrWhiteSpace(m.Name) ? m.Name : $"App {appId}");
+        SelectedGameHeaderPath = existingGame?.HeaderImagePath
+            ?? _artworkCache.TryGetLocalHeaderPath(appId, _steamInstallPath);
         IsSelectedGameIdling = _idlerCoordinator.IsIdling(appId);
         IsLoadingGame = true;
         HasPendingChanges = false;
@@ -350,20 +906,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         uint? previousManagerAppId = _activeManagerAppId;
         _activeManagerAppId = appId;
 
-        if (previousManagerAppId is { } prevId && prevId != appId)
+        try
         {
-            try
+            if (previousManagerAppId is { } prevId && prevId != appId)
             {
                 await _workerSupervisor.ReleaseWorkerAsync(prevId, releaseIdlingPin: false, releaseManagerPin: true, ct);
             }
-            catch (OperationCanceledException)
-            {
-                return false;
-            }
-        }
 
-        try
-        {
             var snapshot = await _workerSupervisor.LoadGameStatsAsync(appId, ct);
             if (sequence != _gameLoadSequence || ct.IsCancellationRequested)
             {
@@ -372,7 +921,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             ApplySnapshot(snapshot);
             _hasLoadedSnapshot = true;
-            _ = LoadSelectedGameMediaAsync(snapshot);
+            _ = LoadSelectedGameMediaAsync(snapshot, existingGame);
             return true;
         }
         catch (OperationCanceledException)
@@ -390,6 +939,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _allStats.Clear();
             FilteredAchievements.Clear();
             FilteredStats.Clear();
+            UnlockedAchievementCount = 0;
+            TotalAchievementCount = 0;
+            UnlockProgressPercent = 0;
             HasPendingChanges = false;
             HasStatValidationErrors = false;
             PendingSummaryText = string.Empty;
@@ -407,6 +959,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 CommitChangesCommand.NotifyCanExecuteChanged();
                 RequestResetStatsCommand.NotifyCanExecuteChanged();
             }
+        }
+    }
+
+    private async Task ReleaseActiveManagerWorkerAsync()
+    {
+        _gameLoadCts?.Cancel();
+        _iconLoadCts?.Cancel();
+
+        uint? prevId = _activeManagerAppId;
+        _activeManagerAppId = null;
+        if (prevId is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _workerSupervisor.ReleaseWorkerAsync(prevId.Value, releaseIdlingPin: false, releaseManagerPin: true);
+        }
+        catch
+        {
+            // Worker already stopped or exiting.
         }
     }
 
@@ -460,7 +1034,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task CommitChangesAsync()
     {
         // Re-check Steam client & running/VAC games synchronously immediately before committing (zero TOCTOU gap).
-        PollEnvironment();
+        PollEnvironmentSync(includeProcessScan: true);
         if (!CanCommitChanges())
         {
             return;
@@ -503,7 +1077,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             UpdateAchievementSummary();
             UpdatePendingStateSummary();
             ApplyAchievementFilter();
-            StatusFeedbackText = $"Committed {result.AppliedAchievements} achievement(s) and {result.AppliedStats} stat(s) to Steam.";
+            StatusFeedbackText = $"Saved {result.AppliedAchievements} achievement(s) and {result.AppliedStats} stat(s) to Steam.";
         }
         catch (Exception ex)
         {
@@ -537,7 +1111,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanResetStats))]
     private void RequestResetStats()
     {
-        PollEnvironment();
+        PollEnvironmentSync(includeProcessScan: true);
         if (!CanResetStats())
         {
             return;
@@ -545,6 +1119,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         ConfirmResetIncludeAchievements = false;
         IsQuickSwitcherOpen = false;
+        IsUpdateModalOpen = false;
         IsResetConfirmationOpen = true;
     }
 
@@ -557,7 +1132,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         bool includeAchievements = ConfirmResetIncludeAchievements;
         IsResetConfirmationOpen = false;
 
-        PollEnvironment();
+        PollEnvironmentSync(includeProcessScan: true);
         if (!CanResetStats())
         {
             return;
@@ -629,7 +1204,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         if (_idlerCoordinator.IsIdling(appId))
         {
-            StatusFeedbackText = $"App {appId} is already idling.";
+            GlobalNoticeText = $"App {appId} is already idling.";
             return;
         }
 
@@ -638,16 +1213,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private async Task StopIdleGameAsync(uint appId)
-    {
-        await _idlerCoordinator.StopIdlingAsync(appId);
-    }
+    private async Task StopIdleGameAsync(uint appId) => await _idlerCoordinator.StopIdlingAsync(appId);
 
     [RelayCommand]
-    private async Task StopAllIdlingAsync()
-    {
-        await _idlerCoordinator.StopAllAsync();
-    }
+    private async Task StopAllIdlingAsync() => await _idlerCoordinator.StopAllAsync();
 
     [RelayCommand]
     private void SetDefaultAutoStopMinutes(string minutesStr)
@@ -664,7 +1233,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void OpenQuickSwitcher()
     {
-        if (IsResetConfirmationOpen)
+        if (IsResetConfirmationOpen || IsUpdateModalOpen)
         {
             return;
         }
@@ -680,6 +1249,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void HandleEscape()
     {
+        if (IsUpdateModalOpen && !IsDownloadingUpdate)
+        {
+            IsUpdateModalOpen = false;
+            return;
+        }
+
         if (IsResetConfirmationOpen)
         {
             IsResetConfirmationOpen = false;
@@ -733,6 +1308,35 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void DismissErrorBanner() => ErrorBannerText = null;
 
+    partial void OnActiveSectionChanged(AppSection value)
+    {
+        if (_suppressSectionSideEffects)
+        {
+            return;
+        }
+
+        if (value != AppSection.Achievements && _activeManagerAppId is not null)
+        {
+            _ = ReleaseActiveManagerWorkerAsync();
+        }
+        else if (value == AppSection.Achievements && SelectedGameAppId > 0 && _activeManagerAppId != SelectedGameAppId)
+        {
+            _ = OpenGameForManagementInternalAsync(SelectedGameAppId);
+        }
+    }
+
+    partial void OnUseGridViewChanged(bool value)
+    {
+        _settings = _settings with { UseGridView = value };
+        _settingsStore.Save(_settings);
+    }
+
+    partial void OnAutoCheckUpdatesChanged(bool value)
+    {
+        _settings = _settings with { AutoCheckUpdates = value };
+        _settingsStore.Save(_settings);
+    }
+
     partial void OnLibrarySearchQueryChanged(string value) => ApplyLibraryFilter();
     partial void OnLibraryFilterChanged(LibraryFilterKind value) => ApplyLibraryFilter();
     partial void OnAchievementSearchQueryChanged(string value) => ApplyAchievementFilter();
@@ -751,7 +1355,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ApplySnapshot(GameStatsSnapshot snapshot)
     {
         _sessionEditor.LoadSnapshot(snapshot);
-        SelectedGameTitle = snapshot.GameName;
+        if (!string.IsNullOrWhiteSpace(snapshot.GameName) &&
+            !snapshot.GameName.StartsWith("App ", StringComparison.Ordinal))
+        {
+            SelectedGameTitle = snapshot.GameName;
+        }
 
         _allAchievements.Clear();
         foreach (var ach in snapshot.Achievements)
@@ -850,9 +1458,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         int total = _allAchievements.Count;
         int unlocked = _allAchievements.Count(a => a.OriginalIsAchieved);
+        TotalAchievementCount = total;
+        UnlockedAchievementCount = unlocked;
+        UnlockProgressPercent = total > 0 ? Math.Round(unlocked * 100.0 / total, 1) : 0;
+
         AchievementSummaryText = total == 0
-            ? "No achievements found for this AppID."
-            : $"{unlocked} / {total} unlocked · {_allStats.Count} stats";
+            ? $"No achievements · {_allStats.Count} stats"
+            : $"{unlocked} / {total} ({UnlockProgressPercent:0}%) · {_allStats.Count} stats";
     }
 
     private void UpdatePendingStateSummary()
@@ -867,17 +1479,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var parts = new List<string>();
         if (_sessionEditor.PendingUnlockCount > 0)
         {
-            parts.Add($"{_sessionEditor.PendingUnlockCount} unlock(s)");
+            parts.Add($"{_sessionEditor.PendingUnlockCount} unlock");
         }
         if (_sessionEditor.PendingLockCount > 0)
         {
-            parts.Add($"{_sessionEditor.PendingLockCount} lock(s)");
+            parts.Add($"{_sessionEditor.PendingLockCount} lock");
         }
         if (_sessionEditor.PendingStatCount > 0)
         {
-            parts.Add($"{_sessionEditor.PendingStatCount} stat(s)");
+            parts.Add($"{_sessionEditor.PendingStatCount} stat");
         }
-        PendingSummaryText = $"{_sessionEditor.TotalPendingCount} unsaved change(s): {string.Join(", ", parts)}";
+        PendingSummaryText = $"{_sessionEditor.TotalPendingCount} pending ({string.Join(", ", parts)})";
     }
 
     private void ApplyLibraryFilter()
@@ -889,8 +1501,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             bool matchesFilter = LibraryFilter switch
             {
+                LibraryFilterKind.Games => game.IsStandardGame && (game.IsInstalled || game.IsOwned),
                 LibraryFilterKind.Installed => game.IsInstalled,
-                LibraryFilterKind.Known => !game.IsInstalled,
                 LibraryFilterKind.Idling => game.IsIdling,
                 _ => true,
             };
@@ -908,6 +1520,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
 
             FilteredGames.Add(game);
+        }
+
+        RebuildGameRows();
+
+        if (!IsResolvingMetadata && FilteredGames.Any(g => string.IsNullOrWhiteSpace(g.HeaderImagePath)))
+        {
+            LoadMissingLibraryHeadersAsync();
+        }
+    }
+
+    private void RebuildGameRows()
+    {
+        FilteredGameRows.Clear();
+        int cols = Math.Max(1, GridColumns);
+        for (int i = 0; i < FilteredGames.Count; i += cols)
+        {
+            int count = Math.Min(cols, FilteredGames.Count - i);
+            var slice = new List<GameItemViewModel>(count);
+            for (int j = 0; j < count; j++)
+            {
+                slice.Add(FilteredGames[i + j]);
+            }
+            FilteredGameRows.Add(new GameRowGroup(slice));
         }
     }
 
@@ -948,14 +1583,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         string query = QuickSwitcherQuery.Trim();
         QuickSwitcherResults.Clear();
 
-        IEnumerable<GameItemViewModel> matches = string.IsNullOrEmpty(query)
-            ? _allGames.Take(12)
+        IEnumerable<GameItemViewModel> pool = string.IsNullOrEmpty(query)
+            ? _allGames.Where(g => g.IsStandardGame && (g.IsInstalled || g.IsOwned)).Take(12)
             : _allGames
                 .Where(g => g.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                             g.AppIdBadge.Contains(query, StringComparison.OrdinalIgnoreCase))
                 .Take(12);
 
-        foreach (var game in matches)
+        foreach (var game in pool)
         {
             QuickSwitcherResults.Add(new QuickSwitcherItem(
                 AppId: game.AppId,
@@ -972,7 +1607,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             QuickSwitcherResults.Insert(0, new QuickSwitcherItem(
                 AppId: parsedAppId,
                 Title: $"Load AppID {parsedAppId}",
-                Subtitle: "Open game directly by Steam AppID",
+                Subtitle: "Open directly by Steam AppID",
                 IsManualEntry: true,
                 IsIdling: _idlerCoordinator.IsIdling(parsedAppId)));
         }
@@ -980,10 +1615,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SelectedQuickSwitcherIndex = QuickSwitcherResults.Count > 0 ? 0 : -1;
     }
 
-    private void OnIdlerSessionsChanged(object? sender, EventArgs e)
-    {
+    private void OnIdlerSessionsChanged(object? sender, EventArgs e) =>
         _dispatchToUi(SyncIdlerSessions);
-    }
 
     private void SyncIdlerSessions()
     {
@@ -993,32 +1626,31 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         foreach (var session in active)
         {
+            var matchedGame = _allGames.FirstOrDefault(g => g.AppId == session.AppId);
             var vm = new IdlerSessionViewModel(session, (id, dur) => _idlerCoordinator.UpdateAutoStopTimer(id, dur))
             {
-                HeaderImagePath = _allGames.FirstOrDefault(g => g.AppId == session.AppId)?.HeaderImagePath,
+                HeaderImagePath = matchedGame?.HeaderImagePath
+                    ?? _artworkCache.TryGetLocalHeaderPath(session.AppId, _steamInstallPath),
             };
             vm.UpdateTimers(now);
             ActiveIdlerSessions.Add(vm);
-            _ = LoadSessionHeaderAsync(vm);
+            _ = LoadSessionHeaderAsync(vm, matchedGame);
         }
 
         ActiveIdlerCount = ActiveIdlerSessions.Count;
         IsSelectedGameIdling = SelectedGameAppId > 0 && _idlerCoordinator.IsIdling(SelectedGameAppId);
 
+        var activeMap = ActiveIdlerSessions.ToDictionary(s => s.AppId, s => s.ElapsedText);
         foreach (var game in _allGames)
         {
-            bool idling = _idlerCoordinator.IsIdling(game.AppId);
-            game.IsIdling = idling;
-            if (idling)
+            if (activeMap.TryGetValue(game.AppId, out string? elapsed))
             {
-                var activeVm = ActiveIdlerSessions.FirstOrDefault(s => s.AppId == game.AppId);
-                if (activeVm is not null)
-                {
-                    game.IdleElapsedText = activeVm.ElapsedText;
-                }
+                game.IsIdling = true;
+                game.IdleElapsedText = elapsed;
             }
             else
             {
+                game.IsIdling = false;
                 game.IdleElapsedText = "00:00:00";
             }
         }
@@ -1031,7 +1663,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         TrayStatusChanged?.Invoke(this, (ActiveIdlerCount, IsSteamConnected));
     }
 
-    private async Task LoadSessionHeaderAsync(IdlerSessionViewModel sessionVm)
+    private async Task LoadSessionHeaderAsync(IdlerSessionViewModel sessionVm, GameItemViewModel? matchedGame)
     {
         if (!string.IsNullOrWhiteSpace(sessionVm.HeaderImagePath))
         {
@@ -1039,7 +1671,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         try
         {
-            string? path = await _artworkCache.GetGameHeaderPathAsync(sessionVm.AppId, _steamInstallPath).ConfigureAwait(false);
+            string? path = await _artworkCache.GetGameHeaderPathAsync(
+                sessionVm.AppId,
+                _steamInstallPath,
+                matchedGame?.HeaderImageAsset,
+                matchedGame?.CapsuleImageAsset).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(path))
             {
                 _dispatchToUi(() => sessionVm.HeaderImagePath = path);
@@ -1051,18 +1687,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void LoadLibraryHeadersAsync()
+    private void LoadMissingLibraryHeadersAsync()
     {
         _headerLoadCts?.Cancel();
         _headerLoadCts?.Dispose();
         _headerLoadCts = new CancellationTokenSource();
         var ct = _headerLoadCts.Token;
-        var items = _allGames.Take(120).ToList();
+
+        // Only fetch from CDN for visible standard games that lacked an instant local Steam librarycache header.
+        var missing = FilteredGames
+            .Where(g => string.IsNullOrWhiteSpace(g.HeaderImagePath))
+            .Take(80)
+            .ToList();
+
+        if (missing.Count == 0)
+        {
+            return;
+        }
 
         _ = Task.Run(async () =>
         {
-            using var gate = new SemaphoreSlim(4, 4);
-            await Task.WhenAll(items.Select(async game =>
+            using var gate = new SemaphoreSlim(3, 3);
+            await Task.WhenAll(missing.Select(async game =>
             {
                 if (ct.IsCancellationRequested)
                 {
@@ -1071,7 +1717,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 await gate.WaitAsync(ct).ConfigureAwait(false);
                 try
                 {
-                    string? path = await _artworkCache.GetGameHeaderPathAsync(game.AppId, _steamInstallPath, ct).ConfigureAwait(false);
+                    string? path = await _artworkCache.GetGameHeaderPathAsync(
+                        game.AppId,
+                        _steamInstallPath,
+                        game.HeaderImageAsset,
+                        game.CapsuleImageAsset,
+                        ct).ConfigureAwait(false);
                     if (!string.IsNullOrWhiteSpace(path))
                     {
                         _dispatchToUi(() => game.HeaderImagePath = path);
@@ -1079,7 +1730,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 }
                 catch
                 {
-                    // Ignore missing artwork on offline/private apps.
+                    // Ignore missing artwork on private/offline apps.
                 }
                 finally
                 {
@@ -1089,28 +1740,42 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }, ct);
     }
 
-    private async Task LoadSelectedGameMediaAsync(GameStatsSnapshot snapshot)
+    private async Task LoadSelectedGameMediaAsync(GameStatsSnapshot snapshot, GameItemViewModel? matchedGame)
     {
         _iconLoadCts?.Cancel();
         _iconLoadCts?.Dispose();
         _iconLoadCts = new CancellationTokenSource();
         var ct = _iconLoadCts.Token;
 
-        try
+        if (string.IsNullOrWhiteSpace(SelectedGameHeaderPath))
         {
-            string? headerPath = await _artworkCache.GetGameHeaderPathAsync(snapshot.AppId, _steamInstallPath, ct).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(headerPath))
+            try
             {
-                _dispatchToUi(() => SelectedGameHeaderPath = headerPath);
+                string? headerPath = await _artworkCache.GetGameHeaderPathAsync(
+                    snapshot.AppId,
+                    _steamInstallPath,
+                    matchedGame?.HeaderImageAsset,
+                    matchedGame?.CapsuleImageAsset,
+                    ct).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(headerPath) && !ct.IsCancellationRequested)
+                {
+                    _dispatchToUi(() =>
+                    {
+                        if (!ct.IsCancellationRequested && SelectedGameAppId == snapshot.AppId)
+                        {
+                            SelectedGameHeaderPath = headerPath;
+                        }
+                    });
+                }
             }
-        }
-        catch
-        {
-            // Ignore header failure.
+            catch
+            {
+                // Ignore header failure.
+            }
         }
 
         var rows = _allAchievements.ToList();
-        using var gate = new SemaphoreSlim(6, 6);
+        using var gate = new SemaphoreSlim(4, 4);
         await Task.WhenAll(rows.Select(async row =>
         {
             if (ct.IsCancellationRequested)
@@ -1162,7 +1827,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         var ver = asm.GetName().Version;
-        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.1.0";
+        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.2.0";
     }
 
     public void Dispose()
@@ -1179,5 +1844,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _headerLoadCts?.Dispose();
         _iconLoadCts?.Cancel();
         _iconLoadCts?.Dispose();
+        _metadataCts?.Cancel();
+        _metadataCts?.Dispose();
+        _updateCheckCts?.Cancel();
+        _updateCheckCts?.Dispose();
+        _updateCts?.Cancel();
+        _updateCts?.Dispose();
     }
 }

@@ -11,25 +11,45 @@ public sealed partial class GameItemViewModel : ObservableObject
     {
         Model = model;
         AppId = model.AppId;
-        Name = model.Name;
+        _name = model.Name;
         IsInstalled = model.IsInstalled;
         InstallPath = model.InstallPath;
         HasLocalSchema = model.HasLocalSchema;
+        _appType = model.AppType;
+        _isOwned = model.IsOwned;
+        _headerImageAsset = model.HeaderImageAsset;
+        _capsuleImageAsset = model.CapsuleImageAsset;
         PlaytimeText = FormatPlaytime(model.PlaytimeMinutes);
         LastPlayedText = model.LastPlayedUtc is { } dt
             ? dt.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture)
             : "Never played";
     }
 
-    public SteamGame Model { get; }
+    public SteamGame Model { get; private set; }
     public uint AppId { get; }
-    public string Name { get; }
     public bool IsInstalled { get; }
     public string? InstallPath { get; }
     public bool HasLocalSchema { get; }
     public string PlaytimeText { get; }
     public string LastPlayedText { get; }
     public string AppIdBadge => AppId.ToString(CultureInfo.InvariantCulture);
+
+    [ObservableProperty]
+    private string _name;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsStandardGame))]
+    [NotifyPropertyChangedFor(nameof(TypeBadge))]
+    private string _appType;
+
+    [ObservableProperty]
+    private bool _isOwned;
+
+    [ObservableProperty]
+    private string? _headerImageAsset;
+
+    [ObservableProperty]
+    private string? _capsuleImageAsset;
 
     [ObservableProperty]
     private string? _headerImagePath;
@@ -40,22 +60,53 @@ public sealed partial class GameItemViewModel : ObservableObject
     [ObservableProperty]
     private string _idleElapsedText = "00:00:00";
 
+    public bool IsStandardGame =>
+        string.IsNullOrWhiteSpace(AppType) ||
+        string.Equals(AppType, "game", StringComparison.OrdinalIgnoreCase);
+
+    public string? TypeBadge
+    {
+        get
+        {
+            if (IsStandardGame || string.IsNullOrWhiteSpace(AppType))
+            {
+                return null;
+            }
+            return CultureInfo.InvariantCulture.TextInfo.ToTitleCase(AppType.ToLowerInvariant());
+        }
+    }
+
+    public void UpdateFromModel(SteamGame updated)
+    {
+        Model = updated;
+        Name = updated.Name;
+        AppType = updated.AppType;
+        IsOwned = updated.IsOwned;
+        HeaderImageAsset = updated.HeaderImageAsset;
+        CapsuleImageAsset = updated.CapsuleImageAsset;
+    }
+
     private static string FormatPlaytime(int minutes)
     {
         if (minutes <= 0)
         {
-            return "0h played";
+            return "0h";
         }
         if (minutes < 60)
         {
-            return $"{minutes}m played";
+            return $"{minutes}m";
         }
         double hours = minutes / 60.0;
         return hours >= 100
-            ? $"{hours:0}h played"
-            : $"{hours:0.1}h played";
+            ? $"{hours:0}h"
+            : $"{hours:0.1}h";
     }
 }
+
+/// <summary>
+/// A fixed-column row slice of games enabling native VirtualizingStackPanel virtualization for the Cover Grid.
+/// </summary>
+public sealed record GameRowGroup(IReadOnlyList<GameItemViewModel> Items);
 
 public sealed partial class AchievementItemViewModel : ObservableObject
 {
@@ -120,7 +171,7 @@ public sealed partial class AchievementItemViewModel : ObservableObject
     public string DisplayTitle => ShouldMaskHidden ? "Hidden Achievement" : OriginalTitle;
 
     public string DisplayDescription => ShouldMaskHidden
-        ? "Toggle 'Reveal Hidden' in the toolbar to inspect hidden details."
+        ? "Enable 'Reveal Hidden' to inspect hidden achievement details."
         : string.IsNullOrWhiteSpace(OriginalDescription) ? "No description provided." : OriginalDescription;
 
     public string? CurrentIconPath => IsAchieved
@@ -327,7 +378,7 @@ public sealed partial class IdlerSessionViewModel : ObservableObject
         }
         else
         {
-            RemainingText = "No auto-stop timer";
+            RemainingText = "No auto-stop";
         }
     }
 

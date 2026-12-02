@@ -3,1097 +3,1443 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:Tally.App.ViewModels"
         Title="Tally"
-        Icon="pack://application:,,,/Assets/tally.ico"
-        Width="1240"
-        Height="790"
-        MinWidth="960"
-        MinHeight="640"
+        Width="1060"
+        Height="690"
+        MinWidth="820"
+        MinHeight="560"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource BgCanvasBrush}"
         Foreground="{StaticResource TextPrimaryBrush}"
-        FontFamily="{StaticResource UiFont}"
+        FontFamily="Segoe UI Variable Text, Segoe UI, sans-serif"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
         UseLayoutRounding="True"
-        SnapsToDevicePixels="True">
+        SnapsToDevicePixels="True"
+        Icon="pack://application:,,,/Assets/tally.ico">
 
     <Window.InputBindings>
         <KeyBinding Key="K" Modifiers="Control" Command="{Binding OpenQuickSwitcherCommand}" />
         <KeyBinding Key="Escape" Command="{Binding HandleEscapeCommand}" />
+        <KeyBinding Key="F5" Command="{Binding RefreshLibraryCommand}" />
     </Window.InputBindings>
 
     <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="228" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-        <!-- LEFT NAVIGATION SIDEBAR -->
-        <Border Grid.Column="0"
+        <!-- ==================== SLIM TOP HEADER BAR (48px) ==================== -->
+        <Border Grid.Row="0"
                 Background="{StaticResource BgSidebarBrush}"
                 BorderBrush="{StaticResource BorderSubtleBrush}"
-                BorderThickness="0,0,1,0">
-            <Grid Margin="14,16">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+                BorderThickness="0,0,0,1"
+                Padding="14,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
 
-                <!-- Brand Header -->
-                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="4,0,4,18">
+                <!-- Brand + Version/Install Mode -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <Image Source="pack://application:,,,/Assets/tally-64.png"
-                           Width="26" Height="26"
-                           RenderOptions.BitmapScalingMode="HighQuality"
-                           VerticalAlignment="Center" />
+                           Width="22" Height="22"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
                     <TextBlock Text="Tally"
-                               FontFamily="{StaticResource DisplayFont}"
-                               FontSize="17"
+                               Margin="8,0,0,0"
+                               FontSize="14.5"
                                FontWeight="SemiBold"
-                               Foreground="{StaticResource TextPrimaryBrush}"
-                               Margin="10,0,0,0"
                                VerticalAlignment="Center" />
-                    <Border Background="{StaticResource BgElevatedBrush}"
+                    <Border Margin="8,0,0,0"
+                            Background="{StaticResource BgElevatedBrush}"
                             BorderBrush="{StaticResource BorderSubtleBrush}"
                             BorderThickness="1"
-                            CornerRadius="5"
+                            CornerRadius="4"
                             Padding="6,2"
-                            Margin="8,0,0,0"
                             VerticalAlignment="Center">
-                        <TextBlock Text="{Binding AppVersionText}"
-                                   FontFamily="{StaticResource MonoFont}"
-                                   FontSize="10"
-                                   Foreground="{StaticResource TextMutedBrush}" />
+                        <TextBlock FontSize="10.5" Foreground="{StaticResource TextMutedBrush}">
+                            <Run Text="{Binding AppVersionText, Mode=OneWay}" />
+                            <Run Text=" · " />
+                            <Run Text="{Binding InstallModeBadge, Mode=OneWay}" />
+                        </TextBlock>
                     </Border>
                 </StackPanel>
 
-                <!-- Quick Search Button (Ctrl+K) -->
-                <Button Grid.Row="1"
-                        Style="{StaticResource SecondaryButtonStyle}"
-                        Command="{Binding OpenQuickSwitcherCommand}"
-                        HorizontalContentAlignment="Stretch"
-                        Padding="10,7"
-                        Margin="0,0,0,16">
-                    <Grid>
-                        <TextBlock Text="Quick Switch..."
-                                   Foreground="{StaticResource TextMutedBrush}"
-                                   FontSize="12"
-                                   VerticalAlignment="Center"
-                                   HorizontalAlignment="Left" />
-                        <Border Background="{StaticResource BgCanvasBrush}"
-                                BorderBrush="{StaticResource BorderSubtleBrush}"
-                                BorderThickness="1"
-                                CornerRadius="4"
-                                Padding="5,1"
-                                HorizontalAlignment="Right">
-                            <TextBlock Text="Ctrl+K"
-                                       FontFamily="{StaticResource MonoFont}"
-                                       FontSize="10"
-                                       Foreground="{StaticResource TextSecondaryBrush}" />
-                        </Border>
-                    </Grid>
-                </Button>
-
-                <!-- Navigation Menu -->
-                <StackPanel Grid.Row="2">
-                    <TextBlock Text="WORKSPACE" Style="{StaticResource SectionLabelStyle}" Margin="10,0,0,8" />
-
-                    <RadioButton Style="{StaticResource NavRadioStyle}"
+                <!-- Center-Left Segmented Navigation Tabs -->
+                <StackPanel Grid.Column="1"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Margin="20,0,0,0">
+                    <RadioButton Style="{StaticResource TopTabRadioStyle}"
                                  GroupName="MainNav"
-                                 IsChecked="{Binding ActiveSection, Converter={StaticResource EnumEquals}, ConverterParameter=Library}"
-                                 Margin="0,0,0,4">
-                        <TextBlock Text="Library" VerticalAlignment="Center" />
-                    </RadioButton>
+                                 Content="Games"
+                                 IsChecked="{Binding ActiveSection, Converter={StaticResource EnumEquals}, ConverterParameter=Library, Mode=TwoWay}" />
 
-                    <RadioButton Style="{StaticResource NavRadioStyle}"
+                    <RadioButton Style="{StaticResource TopTabRadioStyle}"
                                  GroupName="MainNav"
-                                 IsChecked="{Binding ActiveSection, Converter={StaticResource EnumEquals}, ConverterParameter=Achievements}"
-                                 Margin="0,0,0,4">
-                        <Grid>
-                            <TextBlock Text="Achievements" VerticalAlignment="Center" />
-                            <Ellipse Width="7" Height="7"
-                                     Fill="{StaticResource AmberBrush}"
-                                     HorizontalAlignment="Right"
-                                     VerticalAlignment="Center"
-                                     Visibility="{Binding HasPendingChanges, Converter={StaticResource BoolToVis}}" />
-                        </Grid>
-                    </RadioButton>
+                                 Margin="4,0,0,0"
+                                 Content="Achievements"
+                                 IsChecked="{Binding ActiveSection, Converter={StaticResource EnumEquals}, ConverterParameter=Achievements, Mode=TwoWay}" />
 
-                    <RadioButton Style="{StaticResource NavRadioStyle}"
+                    <RadioButton Style="{StaticResource TopTabRadioStyle}"
                                  GroupName="MainNav"
-                                 IsChecked="{Binding ActiveSection, Converter={StaticResource EnumEquals}, ConverterParameter=Idler}"
-                                 Margin="0,0,0,4">
-                        <Grid>
-                            <TextBlock Text="Multi-Game Idler" VerticalAlignment="Center" />
-                            <Border Background="{StaticResource AccentSubtleBrush}"
-                                    BorderBrush="{StaticResource AccentBrush}"
+                                 Margin="4,0,0,0"
+                                 IsChecked="{Binding ActiveSection, Converter={StaticResource EnumEquals}, ConverterParameter=Idler, Mode=TwoWay}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Idler" VerticalAlignment="Center" />
+                            <Border Margin="6,0,0,0"
+                                    CornerRadius="8"
+                                    Padding="5,1"
+                                    Background="{StaticResource EmeraldSubtleBrush}"
+                                    BorderBrush="{StaticResource EmeraldBrush}"
                                     BorderThickness="1"
-                                    CornerRadius="9"
-                                    Padding="7,1"
-                                    HorizontalAlignment="Right"
-                                    Visibility="{Binding ActiveIdlerCount, Converter={StaticResource HasValueToVis}}">
+                                    Visibility="{Binding HasActiveIdlerSessions, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="{Binding ActiveIdlerCount}"
-                                           FontFamily="{StaticResource MonoFont}"
-                                           FontSize="10.5"
-                                           Foreground="#E0E7FF" />
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource EmeraldBrush}" />
                             </Border>
-                        </Grid>
+                        </StackPanel>
                     </RadioButton>
                 </StackPanel>
 
-                <!-- Bottom Status & Tray Card -->
-                <StackPanel Grid.Row="3">
-                    <Border Background="{StaticResource BgSurfaceBrush}"
+                <!-- Right Utility Cluster: Update Pill / Check Updates / Steam Status / Tray -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- Update Available Pill -->
+                    <Button Margin="0,0,6,0"
+                            Padding="10,4"
+                            FontSize="11.5"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Command="{Binding OpenUpdateModalCommand}"
+                            Visibility="{Binding HasAvailableUpdate, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Update " />
+                            <TextBlock Text="{Binding AvailableUpdate.LatestTag}" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Check for Updates Ghost Button -->
+                    <Button Margin="0,0,6,0"
+                            Padding="8,5"
+                            FontSize="11.5"
+                            Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding CheckForUpdatesCommand}"
+                            ToolTip="Check GitHub Releases for a newer version of Tally">
+                        <Button.Content>
+                            <TextBlock>
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="Updates" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsCheckingForUpdates}" Value="True">
+                                                <Setter Property="Text" Value="Checking..." />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Button.Content>
+                    </Button>
+
+                    <!-- Compact Steam Status Pill -->
+                    <Border Margin="0,0,6,0"
+                            Background="{StaticResource BgSurfaceBrush}"
                             BorderBrush="{StaticResource BorderSubtleBrush}"
                             BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="11,10"
-                            Margin="0,0,0,8">
-                        <StackPanel>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Ellipse Grid.Column="0" Width="8" Height="8" VerticalAlignment="Center">
-                                    <Ellipse.Style>
-                                        <Style TargetType="Ellipse">
-                                            <Setter Property="Fill" Value="{StaticResource RoseBrush}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsSteamConnected}" Value="True">
-                                                    <Setter Property="Fill" Value="{StaticResource EmeraldBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Ellipse.Style>
-                                </Ellipse>
-                                <TextBlock Grid.Column="1"
-                                           Text="{Binding SteamStatusText}"
-                                           FontSize="12"
-                                           FontWeight="Medium"
-                                           Foreground="{StaticResource TextPrimaryBrush}"
-                                           Margin="8,0,0,0"
-                                           TextTrimming="CharacterEllipsis" />
-                            </Grid>
-                            <TextBlock Text="Pure Local · Zero Login"
-                                       FontSize="11"
-                                       Foreground="{StaticResource TextMutedBrush}"
-                                       Margin="16,3,0,0" />
+                            CornerRadius="6"
+                            Padding="9,4"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="7" Height="7" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{StaticResource RoseBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSteamConnected}" Value="True">
+                                                <Setter Property="Fill" Value="{StaticResource EmeraldBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding SteamStatusText}"
+                                       Margin="6,0,0,0"
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource TextSecondaryBrush}" />
                         </StackPanel>
                     </Border>
 
-                    <Button Style="{StaticResource GhostButtonStyle}"
+                    <!-- Minimize to Tray -->
+                    <Button Content="Tray"
+                            Padding="9,5"
+                            FontSize="11.5"
+                            Style="{StaticResource SecondaryButtonStyle}"
                             Command="{Binding MinimizeToTrayCommand}"
-                            Content="Minimize to Tray"
-                            HorizontalContentAlignment="Center" />
+                            ToolTip="Minimize Tally to the Windows system tray" />
                 </StackPanel>
             </Grid>
         </Border>
 
-        <!-- MAIN WORKSPACE AREA -->
-        <Grid Grid.Column="1">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <!-- Running Game / VAC Safety Banner -->
-            <Border Grid.Row="0"
-                    Background="{StaticResource RoseSubtleBrush}"
-                    BorderBrush="#66272F"
+        <!-- ==================== SLIM NOTIFICATION STRIPS ==================== -->
+        <StackPanel Grid.Row="1">
+            <!-- Running / VAC Game Safety Warning -->
+            <Border Background="{StaticResource AmberSubtleBrush}"
+                    BorderBrush="{StaticResource AmberBrush}"
                     BorderThickness="0,0,0,1"
-                    Padding="20,10"
+                    Padding="16,7"
                     Visibility="{Binding HasRunningGameWarning, Converter={StaticResource BoolToVis}}">
                 <DockPanel>
-                    <Border Background="{StaticResource RoseBrush}"
+                    <Border DockPanel.Dock="Left"
+                            Background="{StaticResource RoseBrush}"
                             CornerRadius="4"
-                            Padding="6,2"
-                            Margin="0,0,12,0"
-                            VerticalAlignment="Center">
-                        <TextBlock Text="GUARD"
-                                   FontFamily="{StaticResource MonoFont}"
-                                   FontSize="10"
-                                   FontWeight="Bold"
-                                   Foreground="#FFFFFF" />
+                            Padding="6,1"
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Center"
+                            Visibility="{Binding HasVacWarning, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="VAC GUARD" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF" />
                     </Border>
                     <TextBlock Text="{Binding RunningGameWarningMessage}"
-                               Foreground="#FECACA"
-                               FontSize="12.5"
-                               VerticalAlignment="Center"
-                               TextWrapping="Wrap" />
+                               FontSize="12"
+                               Foreground="#FDE68A"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center" />
                 </DockPanel>
             </Border>
 
-            <!-- Error / Feedback Toast Banner -->
-            <Border Grid.Row="1"
-                    Background="{StaticResource AmberSubtleBrush}"
-                    BorderBrush="#614412"
+            <!-- Global Info Notice (e.g. Up to date) -->
+            <Border Background="{StaticResource BgElevatedBrush}"
+                    BorderBrush="{StaticResource BorderSubtleBrush}"
                     BorderThickness="0,0,0,1"
-                    Padding="20,9"
+                    Padding="16,6"
+                    Visibility="{Binding GlobalNoticeText, Converter={StaticResource HasValueToVis}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right"
+                            Content="×"
+                            Padding="6,1"
+                            FontSize="13"
+                            Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding DismissGlobalNoticeCommand}" />
+                    <TextBlock Text="{Binding GlobalNoticeText}"
+                               FontSize="12"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+
+            <!-- Error Banner -->
+            <Border Background="{StaticResource RoseSubtleBrush}"
+                    BorderBrush="#7F1D1D"
+                    BorderThickness="0,0,0,1"
+                    Padding="16,7"
                     Visibility="{Binding ErrorBannerText, Converter={StaticResource HasValueToVis}}">
                 <DockPanel>
                     <Button DockPanel.Dock="Right"
-                            Style="{StaticResource GhostButtonStyle}"
-                            Command="{Binding DismissErrorBannerCommand}"
                             Content="Dismiss"
-                            Padding="8,2" />
+                            Padding="8,2"
+                            FontSize="11.5"
+                            Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding DismissErrorBannerCommand}" />
                     <TextBlock Text="{Binding ErrorBannerText}"
-                               Foreground="#FDE68A"
-                               FontSize="12.5"
-                               VerticalAlignment="Center"
-                               TextWrapping="Wrap" />
+                               FontSize="12"
+                               Foreground="#FECACA"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center" />
                 </DockPanel>
             </Border>
+        </StackPanel>
 
-            <!-- SECTION 1: LIBRARY VIEW -->
-            <Grid Grid.Row="2"
-                  Margin="24,20"
-                  Visibility="{Binding ActiveSection, Converter={StaticResource EnumToVis}, ConverterParameter=Library}">
+        <!-- ==================== MAIN CONTENT AREA ==================== -->
+        <Grid Grid.Row="2">
+
+            <!-- ==================== VIEW 1: GAMES LIBRARY ==================== -->
+            <Grid Visibility="{Binding ActiveSection, Converter={StaticResource EnumToVis}, ConverterParameter=Library}">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Library Header -->
-                <DockPanel Grid.Row="0" Margin="0,0,0,16">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBox Width="130"
+                <!-- Compact Single-Row Library Toolbar -->
+                <Grid Grid.Row="0" Margin="16,12,16,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Search + Count -->
+                    <Grid Grid.Column="0" Margin="0,0,10,0">
+                        <TextBox Style="{StaticResource DarkTextBoxStyle}"
+                                 Padding="10,6"
+                                 FontSize="12.5"
+                                 Tag="Search games or AppID... (Ctrl+K)"
+                                 Text="{Binding LibrarySearchQuery, UpdateSourceTrigger=PropertyChanged}" />
+                    </Grid>
+
+                    <!-- Filter Pills -->
+                    <Border Grid.Column="1"
+                            Background="{StaticResource BgSurfaceBrush}"
+                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="7"
+                            Padding="2"
+                            Margin="0,0,10,0">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource PillFilterRadioStyle}" Padding="10,4" GroupName="LibFilter" Content="Games"
+                                         IsChecked="{Binding LibraryFilter, Converter={StaticResource EnumEquals}, ConverterParameter=Games, Mode=TwoWay}" />
+                            <RadioButton Style="{StaticResource PillFilterRadioStyle}" Padding="10,4" GroupName="LibFilter" Content="Installed"
+                                         IsChecked="{Binding LibraryFilter, Converter={StaticResource EnumEquals}, ConverterParameter=Installed, Mode=TwoWay}" />
+                            <RadioButton Style="{StaticResource PillFilterRadioStyle}" Padding="10,4" GroupName="LibFilter" Content="Idling"
+                                         IsChecked="{Binding LibraryFilter, Converter={StaticResource EnumEquals}, ConverterParameter=Idling, Mode=TwoWay}" />
+                            <RadioButton Style="{StaticResource PillFilterRadioStyle}" Padding="10,4" GroupName="LibFilter" Content="All"
+                                         IsChecked="{Binding LibraryFilter, Converter={StaticResource EnumEquals}, ConverterParameter=All, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Grid / List Toggle -->
+                    <Border Grid.Column="2"
+                            Background="{StaticResource BgSurfaceBrush}"
+                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="7"
+                            Padding="2"
+                            Margin="0,0,10,0">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource PillFilterRadioStyle}"
+                                         Padding="9,4"
+                                         GroupName="ViewMode"
+                                         Content="Grid"
+                                         IsChecked="{Binding UseGridView, Mode=TwoWay}" />
+                            <RadioButton Style="{StaticResource PillFilterRadioStyle}"
+                                         Padding="9,4"
+                                         GroupName="ViewMode"
+                                         Content="List"
+                                         IsChecked="{Binding UseGridView, Converter={StaticResource InverseBool}, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Quick Open AppID + Refresh -->
+                    <StackPanel Grid.Column="3" Orientation="Horizontal">
+                        <TextBox Width="92"
                                  Style="{StaticResource DarkTextBoxStyle}"
-                                 Text="{Binding ManualAppIdText, UpdateSourceTrigger=PropertyChanged}"
-                                 Tag="AppID (e.g. 440)"
-                                 Margin="0,0,8,0">
+                                 Padding="8,6"
+                                 FontSize="12"
+                                 Tag="AppID"
+                                 Text="{Binding ManualAppIdText, UpdateSourceTrigger=PropertyChanged}">
                             <TextBox.InputBindings>
                                 <KeyBinding Key="Return" Command="{Binding LoadManualAppIdCommand}" />
                             </TextBox.InputBindings>
                         </TextBox>
-                        <Button Style="{StaticResource SecondaryButtonStyle}"
-                                Command="{Binding LoadManualAppIdCommand}"
-                                Content="Load AppID"
-                                Margin="0,0,8,0" />
-                        <Button Style="{StaticResource GhostButtonStyle}"
+                        <Button Content="Open"
+                                Margin="5,0,0,0"
+                                Padding="10,5"
+                                FontSize="12"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Command="{Binding LoadManualAppIdCommand}" />
+                        <Button Content="↻"
+                                Margin="5,0,0,0"
+                                Padding="9,4"
+                                FontSize="13.5"
+                                Style="{StaticResource SecondaryButtonStyle}"
                                 Command="{Binding RefreshLibraryCommand}"
-                                Content="Refresh" />
+                                ToolTip="Refresh Steam library &amp; game names (F5)" />
                     </StackPanel>
+                </Grid>
 
-                    <StackPanel>
-                        <TextBlock Text="Steam Library" Style="{StaticResource PageTitleStyle}" />
+                <!-- Library Content Body (Summary Strip + Virtualized Grid or List) -->
+                <Grid Grid.Row="1">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Subtle Library Meta Line -->
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="18,0,18,6">
                         <TextBlock Text="{Binding LibrarySummaryText}"
-                                   Style="{StaticResource MutedCaptionStyle}"
-                                   Margin="0,4,0,0" />
-                    </StackPanel>
-                </DockPanel>
-
-                <!-- Search & Filter Pills -->
-                <DockPanel Grid.Row="1" Margin="0,0,0,14">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <RadioButton Style="{StaticResource PillFilterRadioStyle}" GroupName="LibFilter" Content="All"
-                                     IsChecked="{Binding LibraryFilter, Converter={StaticResource EnumEquals}, ConverterParameter=All}" Margin="0,0,4,0" />
-                        <RadioButton Style="{StaticResource PillFilterRadioStyle}" GroupName="LibFilter" Content="Installed"
-                                     IsChecked="{Binding LibraryFilter, Converter={StaticResource EnumEquals}, ConverterParameter=Installed}" Margin="0,0,4,0" />
-                        <RadioButton Style="{StaticResource PillFilterRadioStyle}" GroupName="LibFilter" Content="Known"
-                                     IsChecked="{Binding LibraryFilter, Converter={StaticResource EnumEquals}, ConverterParameter=Known}" Margin="0,0,4,0" />
-                        <RadioButton Style="{StaticResource PillFilterRadioStyle}" GroupName="LibFilter" Content="Idling"
-                                     IsChecked="{Binding LibraryFilter, Converter={StaticResource EnumEquals}, ConverterParameter=Idling}" />
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextMutedBrush}" />
+                        <TextBlock Text=" · Syncing Steam names..."
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource AccentHoverBrush}"
+                                   Visibility="{Binding IsResolvingMetadata, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
 
-                    <TextBox Style="{StaticResource DarkTextBoxStyle}"
-                             Text="{Binding LibrarySearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                             Tag="Search games by title or AppID..."
-                             Margin="0,0,16,0" />
-                </DockPanel>
+                    <!-- MODE A: VIRTUALIZED COVER GRID -->
+                    <ListBox Grid.Row="1"
+                             ItemsSource="{Binding FilteredGameRows}"
+                             ItemContainerStyle="{StaticResource FlatListBoxItemStyle}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="12,0,12,14"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.CanContentScroll="True"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Pixel"
+                             Visibility="{Binding UseGridView, Converter={StaticResource BoolToVis}}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <ItemsControl ItemsSource="{Binding Items}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Rows="1"
+                                                         Columns="{Binding DataContext.GridColumns, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource GameTileBorderStyle}"
+                                                    Margin="4"
+                                                    MouseLeftButtonDown="OnGameTileMouseLeftButtonDown">
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="106" />
+                                                        <RowDefinition Height="Auto" />
+                                                    </Grid.RowDefinitions>
 
-                <!-- Virtualized Game List -->
-                <ListBox Grid.Row="2"
-                         ItemsSource="{Binding FilteredGames}"
-                         Background="Transparent"
-                         BorderThickness="0"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         VirtualizingStackPanel.IsVirtualizing="True"
-                         VirtualizingStackPanel.VirtualizationMode="Recycling">
-                    <ListBox.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <VirtualizingStackPanel />
-                        </ItemsPanelTemplate>
-                    </ListBox.ItemsPanel>
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                            <Setter Property="Padding" Value="0" />
-                            <Setter Property="Margin" Value="0,0,0,8" />
-                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ListBoxItem">
-                                        <ContentPresenter />
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <Border x:Name="Card"
-                                    Background="{StaticResource BgSurfaceBrush}"
-                                    BorderBrush="{StaticResource BorderSubtleBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="8"
-                                    Padding="10">
+                                                    <!-- 460x215 Steam Cover Artwork -->
+                                                    <Border Grid.Row="0"
+                                                            CornerRadius="6,6,0,0"
+                                                            ClipToBounds="True"
+                                                            Background="{StaticResource BgElevatedBrush}">
+                                                        <Grid>
+                                                            <TextBlock Text="{Binding AppIdBadge}"
+                                                                       FontSize="11"
+                                                                       FontFamily="Consolas"
+                                                                       Foreground="{StaticResource TextMutedBrush}"
+                                                                       HorizontalAlignment="Center"
+                                                                       VerticalAlignment="Center"
+                                                                       Opacity="0.65" />
+                                                            <Image Source="{Binding HeaderImagePath, Converter={StaticResource PathToImage}, ConverterParameter=Header}"
+                                                                   Stretch="UniformToFill"
+                                                                   RenderOptions.BitmapScalingMode="Linear" />
+
+                                                            <!-- Top-Left Status Badges -->
+                                                            <StackPanel Orientation="Horizontal"
+                                                                        HorizontalAlignment="Left"
+                                                                        VerticalAlignment="Top"
+                                                                        Margin="6">
+                                                                <Border Background="#CC0B0D10"
+                                                                        BorderBrush="{StaticResource EmeraldBrush}"
+                                                                        BorderThickness="1"
+                                                                        CornerRadius="4"
+                                                                        Padding="5,1"
+                                                                        Margin="0,0,4,0"
+                                                                        Visibility="{Binding IsIdling, Converter={StaticResource BoolToVis}}">
+                                                                    <TextBlock FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource EmeraldBrush}">
+                                                                        <Run Text="● " />
+                                                                        <Run Text="{Binding IdleElapsedText, Mode=OneWay}" />
+                                                                    </TextBlock>
+                                                                </Border>
+                                                                <Border Background="#B30B0D10"
+                                                                        CornerRadius="4"
+                                                                        Padding="5,1"
+                                                                        Visibility="{Binding TypeBadge, Converter={StaticResource HasValueToVis}}">
+                                                                    <TextBlock Text="{Binding TypeBadge}" FontSize="9.5" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                                </Border>
+                                                            </StackPanel>
+
+                                                            <!-- Installed Indicator Dot (Top-Right) -->
+                                                            <Ellipse Width="7" Height="7"
+                                                                     Fill="{StaticResource EmeraldBrush}"
+                                                                     HorizontalAlignment="Right"
+                                                                     VerticalAlignment="Top"
+                                                                     Margin="7"
+                                                                     ToolTip="Installed locally"
+                                                                     Visibility="{Binding IsInstalled, Converter={StaticResource BoolToVis}}" />
+                                                        </Grid>
+                                                    </Border>
+
+                                                    <!-- Compact Card Footer -->
+                                                    <Grid Grid.Row="1" Margin="8,7,8,8">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,6,0">
+                                                            <TextBlock Text="{Binding Name}"
+                                                                       FontSize="12.5"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       ToolTip="{Binding Name}" />
+                                                            <TextBlock FontSize="10.5"
+                                                                       Foreground="{StaticResource TextMutedBrush}"
+                                                                       Margin="0,2,0,0">
+                                                                <Run Text="{Binding AppIdBadge, Mode=OneWay}" />
+                                                                <Run Text=" · " />
+                                                                <Run Text="{Binding PlaytimeText, Mode=OneWay}" />
+                                                            </TextBlock>
+                                                        </StackPanel>
+
+                                                        <Button Grid.Column="1"
+                                                                Padding="8,4"
+                                                                FontSize="11"
+                                                                VerticalAlignment="Center"
+                                                                Command="{Binding DataContext.ToggleIdleGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding AppId}">
+                                                            <Button.Style>
+                                                                <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                                                    <Setter Property="Content" Value="Idle" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsIdling}" Value="True">
+                                                                            <Setter Property="Content" Value="Stop" />
+                                                                            <Setter Property="Background" Value="{StaticResource EmeraldSubtleBrush}" />
+                                                                            <Setter Property="BorderBrush" Value="{StaticResource EmeraldBrush}" />
+                                                                            <Setter Property="Foreground" Value="#6EE7B7" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                        </Button>
+                                                    </Grid>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- MODE B: COMPACT VIRTUALIZED LIST VIEW -->
+                    <ListBox Grid.Row="1"
+                             ItemsSource="{Binding FilteredGames}"
+                             ItemContainerStyle="{StaticResource FlatListBoxItemStyle}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="16,0,16,14"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.CanContentScroll="True"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Pixel"
+                             Visibility="{Binding UseGridView, Converter={StaticResource InverseBoolToVis}}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource GameTileBorderStyle}"
+                                        Margin="0,0,0,5"
+                                        Padding="8,6"
+                                        MouseLeftButtonDown="OnGameTileMouseLeftButtonDown">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="80" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border Grid.Column="0"
+                                                Width="76" Height="36"
+                                                CornerRadius="4"
+                                                ClipToBounds="True"
+                                                Background="{StaticResource BgElevatedBrush}">
+                                            <Image Source="{Binding HeaderImagePath, Converter={StaticResource PathToImage}, ConverterParameter=Header}"
+                                                   Stretch="UniformToFill"
+                                                   RenderOptions.BitmapScalingMode="Linear" />
+                                        </Border>
+
+                                        <StackPanel Grid.Column="1" Margin="10,0" VerticalAlignment="Center">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding Name}"
+                                                           FontSize="13"
+                                                           FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding Name}" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border Margin="8,0,0,0"
+                                                            Background="{StaticResource EmeraldSubtleBrush}"
+                                                            CornerRadius="3"
+                                                            Padding="5,1"
+                                                            VerticalAlignment="Center"
+                                                            Visibility="{Binding IsInstalled, Converter={StaticResource BoolToVis}}">
+                                                        <TextBlock Text="Installed" FontSize="9.5" Foreground="{StaticResource EmeraldBrush}" />
+                                                    </Border>
+                                                    <Border Margin="6,0,0,0"
+                                                            Background="{StaticResource BgElevatedBrush}"
+                                                            CornerRadius="3"
+                                                            Padding="5,1"
+                                                            VerticalAlignment="Center"
+                                                            Visibility="{Binding TypeBadge, Converter={StaticResource HasValueToVis}}">
+                                                        <TextBlock Text="{Binding TypeBadge}" FontSize="9.5" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                    </Border>
+                                                </StackPanel>
+                                            </Grid>
+                                            <TextBlock FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0">
+                                                <Run Text="AppID " />
+                                                <Run Text="{Binding AppIdBadge, Mode=OneWay}" />
+                                                <Run Text=" · " />
+                                                <Run Text="{Binding PlaytimeText, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="Achievements"
+                                                    Padding="10,5"
+                                                    FontSize="11.5"
+                                                    Style="{StaticResource SecondaryButtonStyle}"
+                                                    Command="{Binding DataContext.OpenGameForManagementCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding AppId}" />
+                                            <Button Margin="6,0,0,0"
+                                                    Padding="10,5"
+                                                    FontSize="11.5"
+                                                    Command="{Binding DataContext.ToggleIdleGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding AppId}">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                                        <Setter Property="Content" Value="Idle" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsIdling}" Value="True">
+                                                                <Setter Property="Content" Value="Stop" />
+                                                                <Setter Property="Background" Value="{StaticResource EmeraldSubtleBrush}" />
+                                                                <Setter Property="BorderBrush" Value="{StaticResource EmeraldBrush}" />
+                                                                <Setter Property="Foreground" Value="#6EE7B7" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- Empty Library State -->
+                    <StackPanel Grid.Row="1"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding FilteredGames.Count, Converter={StaticResource EmptyToVis}}">
+                        <TextBlock Text="No matching games found"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="Adjust your search/filter or enter any Steam AppID in the top bar."
+                                   Margin="0,4,0,0"
+                                   FontSize="12.5"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+
+            <!-- ==================== VIEW 2: ACHIEVEMENTS & STATS ==================== -->
+            <Grid Visibility="{Binding ActiveSection, Converter={StaticResource EnumToVis}, ConverterParameter=Achievements}">
+                <!-- Empty state when no game opened -->
+                <StackPanel HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Visibility="{Binding HasSelectedGame, Converter={StaticResource InverseBoolToVis}}">
+                    <TextBlock Text="No game selected"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="Click any game in your library or press Ctrl+K to open its achievements and stats."
+                               Margin="0,5,0,14"
+                               FontSize="12.5"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               HorizontalAlignment="Center" />
+                    <Button Content="Browse Games"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            HorizontalAlignment="Center"
+                            Command="{Binding BackToGamesCommand}" />
+                </StackPanel>
+
+                <!-- Active Game Achievement / Stats Editor -->
+                <Grid Visibility="{Binding HasSelectedGame, Converter={StaticResource BoolToVis}}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Compact Selected Game Header Bar -->
+                    <Border Grid.Row="0"
+                            Margin="16,12,16,8"
+                            Background="{StaticResource BgSurfaceBrush}"
+                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="10,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Button Grid.Column="0"
+                                    Content="← Games"
+                                    Padding="8,5"
+                                    FontSize="12"
+                                    Margin="0,0,10,0"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource GhostButtonStyle}"
+                                    Command="{Binding BackToGamesCommand}" />
+
+                            <Border Grid.Column="1"
+                                    Width="104" Height="48"
+                                    CornerRadius="5"
+                                    ClipToBounds="True"
+                                    Background="{StaticResource BgElevatedBrush}"
+                                    Margin="0,0,12,0">
+                                <Image Source="{Binding SelectedGameHeaderPath, Converter={StaticResource PathToImage}, ConverterParameter=Header}"
+                                       Stretch="UniformToFill"
+                                       RenderOptions.BitmapScalingMode="Linear" />
+                            </Border>
+
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-
-                                    <!-- Header Art -->
-                                    <Border Grid.Column="0"
-                                            Height="56"
-                                            CornerRadius="6"
+                                    <TextBlock Grid.Column="0"
+                                               Text="{Binding SelectedGameTitle}"
+                                               FontSize="15.5"
+                                               FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding SelectedGameTitle}" />
+                                    <Border Grid.Column="1"
+                                            Margin="8,0,0,0"
                                             Background="{StaticResource BgElevatedBrush}"
-                                            ClipToBounds="True">
-                                        <Grid>
-                                            <TextBlock Text="{Binding AppIdBadge}"
-                                                       FontFamily="{StaticResource MonoFont}"
-                                                       FontSize="11"
-                                                       Foreground="{StaticResource TextMutedBrush}"
-                                                       HorizontalAlignment="Center"
-                                                       VerticalAlignment="Center" />
-                                            <Image Source="{Binding HeaderImagePath, Converter={StaticResource PathToImage}}"
-                                                   Stretch="UniformToFill"
-                                                   RenderOptions.BitmapScalingMode="HighQuality" />
-                                        </Grid>
+                                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="5,1"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding SelectedGameAppId}"
+                                                   FontSize="10.5"
+                                                   FontFamily="Consolas"
+                                                   Foreground="{StaticResource TextMutedBrush}" />
                                     </Border>
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0" VerticalAlignment="Center">
+                                    <ProgressBar Style="{StaticResource CompactProgressBarStyle}"
+                                                 Width="140"
+                                                 Minimum="0"
+                                                 Maximum="100"
+                                                 Value="{Binding UnlockProgressPercent}"
+                                                 VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding AchievementSummaryText}"
+                                               Margin="10,0,0,0"
+                                               FontSize="11.5"
+                                               Foreground="{StaticResource TextSecondaryBrush}" />
+                                </StackPanel>
+                            </StackPanel>
 
-                                    <!-- Metadata (Grid ensures ellipsis never clips badges) -->
-                                    <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0"
-                                                       Text="{Binding Name}"
-                                                       Style="{StaticResource CardTitleStyle}"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       VerticalAlignment="Center" />
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                                <Border Background="{StaticResource EmeraldSubtleBrush}"
-                                                        BorderBrush="#145340"
-                                                        BorderThickness="1"
-                                                        CornerRadius="4"
-                                                        Padding="6,1"
-                                                        Visibility="{Binding IsInstalled, Converter={StaticResource BoolToVis}}">
-                                                    <TextBlock Text="Installed" FontSize="10.5" Foreground="#6EE7B7" />
-                                                </Border>
-                                                <Border Background="{StaticResource AccentSubtleBrush}"
-                                                        BorderBrush="{StaticResource AccentBrush}"
-                                                        BorderThickness="1"
-                                                        CornerRadius="4"
-                                                        Padding="6,1"
-                                                        Margin="6,0,0,0"
-                                                        Visibility="{Binding IsIdling, Converter={StaticResource BoolToVis}}">
-                                                    <TextBlock Text="{Binding IdleElapsedText, StringFormat='Idling · {0}'}"
-                                                               FontFamily="{StaticResource MonoFont}"
-                                                               FontSize="10.5"
-                                                               Foreground="#C7D2FE" />
-                                                </Border>
-                                            </StackPanel>
-                                        </Grid>
-
-                                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                                            <TextBlock Text="{Binding AppIdBadge, StringFormat='AppID {0}'}"
-                                                       Style="{StaticResource MonoMetaStyle}" />
-                                            <TextBlock Text=" · " Foreground="{StaticResource TextMutedBrush}" />
-                                            <TextBlock Text="{Binding PlaytimeText}" Style="{StaticResource MutedCaptionStyle}" />
-                                            <TextBlock Text=" · " Foreground="{StaticResource TextMutedBrush}" />
-                                            <TextBlock Text="{Binding LastPlayedText}" Style="{StaticResource MutedCaptionStyle}" />
-                                        </StackPanel>
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Background="{StaticResource BgCanvasBrush}"
+                                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="2"
+                                        Margin="0,0,8,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton Style="{StaticResource PillFilterRadioStyle}" Padding="10,4" GroupName="MgrSubTab" Content="Achievements"
+                                                     IsChecked="{Binding ManagerSubTab, Converter={StaticResource EnumEquals}, ConverterParameter=Achievements, Mode=TwoWay}" />
+                                        <RadioButton Style="{StaticResource PillFilterRadioStyle}" Padding="10,4" GroupName="MgrSubTab" Content="Stats"
+                                                     IsChecked="{Binding ManagerSubTab, Converter={StaticResource EnumEquals}, ConverterParameter=Stats, Mode=TwoWay}" />
                                     </StackPanel>
+                                </Border>
 
-                                    <!-- Action Buttons -->
-                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Style="{StaticResource SecondaryButtonStyle}"
-                                                Command="{Binding DataContext.OpenGameForManagementCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                CommandParameter="{Binding AppId}"
-                                                Content="Manage"
-                                                Margin="0,0,8,0" />
-                                        <Button Command="{Binding DataContext.ToggleIdleGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                CommandParameter="{Binding AppId}">
-                                            <Button.Style>
-                                                <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
-                                                    <Setter Property="Content" Value="Idle" />
+                                <Button Padding="10,5"
+                                        FontSize="12"
+                                        Margin="0,0,6,0"
+                                        Command="{Binding ToggleIdleGameCommand}"
+                                        CommandParameter="{Binding SelectedGameAppId}">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                            <Setter Property="Content" Value="Idle" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSelectedGameIdling}" Value="True">
+                                                    <Setter Property="Content" Value="Stop Idling" />
+                                                    <Setter Property="Background" Value="{StaticResource EmeraldSubtleBrush}" />
+                                                    <Setter Property="BorderBrush" Value="{StaticResource EmeraldBrush}" />
+                                                    <Setter Property="Foreground" Value="#6EE7B7" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+
+                                <Button Content="↻"
+                                        Padding="9,4"
+                                        FontSize="13.5"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Command="{Binding ReloadSelectedGameCommand}"
+                                        ToolTip="Reload achievements &amp; stats from Steam" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Achievements Filter & Bulk Actions Bar -->
+                    <Grid Grid.Row="1"
+                          Margin="16,0,16,8"
+                          Visibility="{Binding ManagerSubTab, Converter={StaticResource EnumToVis}, ConverterParameter=Achievements}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBox Grid.Column="0"
+                                 Margin="0,0,8,0"
+                                 Padding="10,6"
+                                 FontSize="12.5"
+                                 Style="{StaticResource DarkTextBoxStyle}"
+                                 Tag="Filter achievements..."
+                                 Text="{Binding AchievementSearchQuery, UpdateSourceTrigger=PropertyChanged}" />
+
+                        <Border Grid.Column="1"
+                                Background="{StaticResource BgSurfaceBrush}"
+                                BorderBrush="{StaticResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="2"
+                                Margin="0,0,8,0">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource PillFilterRadioStyle}" Padding="9,4" GroupName="AchFilter" Content="All"
+                                             IsChecked="{Binding AchievementFilter, Converter={StaticResource EnumEquals}, ConverterParameter=All, Mode=TwoWay}" />
+                                <RadioButton Style="{StaticResource PillFilterRadioStyle}" Padding="9,4" GroupName="AchFilter" Content="Locked"
+                                             IsChecked="{Binding AchievementFilter, Converter={StaticResource EnumEquals}, ConverterParameter=Locked, Mode=TwoWay}" />
+                                <RadioButton Style="{StaticResource PillFilterRadioStyle}" Padding="9,4" GroupName="AchFilter" Content="Unlocked"
+                                             IsChecked="{Binding AchievementFilter, Converter={StaticResource EnumEquals}, ConverterParameter=Unlocked, Mode=TwoWay}" />
+                                <RadioButton Style="{StaticResource PillFilterRadioStyle}" Padding="9,4" GroupName="AchFilter" Content="Hidden"
+                                             IsChecked="{Binding AchievementFilter, Converter={StaticResource EnumEquals}, ConverterParameter=Hidden, Mode=TwoWay}" />
+                            </StackPanel>
+                        </Border>
+
+                        <CheckBox Grid.Column="2"
+                                  Margin="0,0,10,0"
+                                  Style="{StaticResource MinimalToggleSwitchStyle}"
+                                  IsChecked="{Binding RevealHiddenAchievements, Mode=TwoWay}">
+                            <TextBlock Text="Hidden" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                        </CheckBox>
+
+                        <StackPanel Grid.Column="3" Orientation="Horizontal">
+                            <Button Content="Unlock All" Padding="10,5" FontSize="12" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding UnlockAllCommand}" />
+                            <Button Content="Lock All" Margin="5,0,0,0" Padding="10,5" FontSize="12" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding LockAllCommand}" />
+                            <Button Content="Reset" Margin="5,0,0,0" Padding="10,5" FontSize="12" Style="{StaticResource DangerButtonStyle}" Command="{Binding RequestResetStatsCommand}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Achievements / Stats List Region -->
+                    <Grid Grid.Row="2">
+                        <!-- Loading Overlay -->
+                        <StackPanel HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding IsLoadingGame, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Loading achievements from Steam..."
+                                       FontSize="14"
+                                       FontWeight="Medium"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       HorizontalAlignment="Center" />
+                        </StackPanel>
+
+                        <!-- Achievements Virtualized List -->
+                        <Grid Visibility="{Binding IsLoadingGame, Converter={StaticResource InverseBoolToVis}}">
+                            <ListBox ItemsSource="{Binding FilteredAchievements}"
+                                     ItemContainerStyle="{StaticResource FlatListBoxItemStyle}"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Padding="16,0,16,10"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.CanContentScroll="True"
+                                     VirtualizingPanel.IsVirtualizing="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling"
+                                     VirtualizingPanel.ScrollUnit="Pixel"
+                                     Visibility="{Binding ManagerSubTab, Converter={StaticResource EnumToVis}, ConverterParameter=Achievements}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Margin="0,0,0,5"
+                                                Padding="10,8"
+                                                CornerRadius="7"
+                                                BorderThickness="1">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
+                                                    <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsIdling}" Value="True">
-                                                            <Setter Property="Content" Value="Stop Idle" />
-                                                            <Setter Property="Background" Value="{StaticResource RoseSubtleBrush}" />
-                                                            <Setter Property="BorderBrush" Value="#5B242B" />
-                                                            <Setter Property="Foreground" Value="#FCA5A5" />
+                                                        <DataTrigger Binding="{Binding IsDirty}" Value="True">
+                                                            <Setter Property="Background" Value="{StaticResource AccentSubtleBrush}" />
+                                                            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
-                                            </Button.Style>
-                                        </Button>
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+                                            </Border.Style>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="42" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Border Grid.Column="0"
+                                                        Width="40" Height="40"
+                                                        CornerRadius="5"
+                                                        ClipToBounds="True"
+                                                        Background="{StaticResource BgElevatedBrush}"
+                                                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                                                        BorderThickness="1">
+                                                    <Image Source="{Binding CurrentIconPath, Converter={StaticResource PathToImage}, ConverterParameter=Icon}"
+                                                           Stretch="UniformToFill"
+                                                           RenderOptions.BitmapScalingMode="Linear" />
+                                                </Border>
+
+                                                <StackPanel Grid.Column="1" Margin="11,0,12,0" VerticalAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding DisplayTitle}"
+                                                                   FontSize="13"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource TextPrimaryBrush}" />
+                                                        <Border Margin="7,0,0,0"
+                                                                Background="{StaticResource BgElevatedBrush}"
+                                                                CornerRadius="3"
+                                                                Padding="5,1"
+                                                                VerticalAlignment="Center"
+                                                                Visibility="{Binding IsHidden, Converter={StaticResource BoolToVis}}">
+                                                            <TextBlock Text="Hidden" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}" />
+                                                        </Border>
+                                                        <Border Margin="6,0,0,0"
+                                                                Background="{StaticResource AmberSubtleBrush}"
+                                                                CornerRadius="3"
+                                                                Padding="5,1"
+                                                                VerticalAlignment="Center"
+                                                                Visibility="{Binding IsProtected, Converter={StaticResource BoolToVis}}">
+                                                            <TextBlock Text="Protected" FontSize="9.5" Foreground="{StaticResource AmberBrush}" />
+                                                        </Border>
+                                                        <Border Margin="6,0,0,0"
+                                                                Background="{StaticResource AccentBrush}"
+                                                                CornerRadius="3"
+                                                                Padding="5,1"
+                                                                VerticalAlignment="Center"
+                                                                Visibility="{Binding PendingActionBadge, Converter={StaticResource HasValueToVis}}">
+                                                            <TextBlock Text="{Binding PendingActionBadge}" FontSize="9.5" FontWeight="SemiBold" Foreground="#FFFFFF" />
+                                                        </Border>
+                                                    </StackPanel>
+
+                                                    <TextBlock Text="{Binding DisplayDescription}"
+                                                               Margin="0,2,0,0"
+                                                               FontSize="11.5"
+                                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                                               TextWrapping="Wrap" />
+
+                                                    <TextBlock Text="{Binding UnlockTimeText}"
+                                                               Margin="0,2,0,0"
+                                                               FontSize="10.5"
+                                                               Foreground="{StaticResource TextMutedBrush}"
+                                                               Visibility="{Binding UnlockTimeText, Converter={StaticResource HasValueToVis}}" />
+                                                </StackPanel>
+
+                                                <CheckBox Grid.Column="2"
+                                                          VerticalAlignment="Center"
+                                                          Style="{StaticResource MinimalToggleSwitchStyle}"
+                                                          IsChecked="{Binding IsAchieved, Mode=TwoWay}"
+                                                          IsEnabled="{Binding IsEditable}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+
+                            <!-- Stats Editor Virtualized List -->
+                            <ListBox ItemsSource="{Binding FilteredStats}"
+                                     ItemContainerStyle="{StaticResource FlatListBoxItemStyle}"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Padding="16,0,16,10"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.CanContentScroll="True"
+                                     VirtualizingPanel.IsVirtualizing="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling"
+                                     VirtualizingPanel.ScrollUnit="Pixel"
+                                     Visibility="{Binding ManagerSubTab, Converter={StaticResource EnumToVis}, ConverterParameter=Stats}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Margin="0,0,0,5"
+                                                Padding="12,9"
+                                                CornerRadius="7"
+                                                BorderThickness="1">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
+                                                    <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsDirty}" Value="True">
+                                                            <Setter Property="Background" Value="{StaticResource AccentSubtleBrush}" />
+                                                            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Border Background="{StaticResource BgElevatedBrush}"
+                                                                CornerRadius="3"
+                                                                Padding="5,1"
+                                                                Margin="0,0,7,0"
+                                                                VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding KindLabel}" FontSize="9.5" FontFamily="Consolas" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold" />
+                                                    </StackPanel>
+                                                    <TextBlock FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0">
+                                                        <Run Text="{Binding Id, Mode=OneWay}" />
+                                                        <Run Text=" · " />
+                                                        <Run Text="{Binding ConstraintsText, Mode=OneWay}" />
+                                                        <Run Text=" · Saved: " />
+                                                        <Run Text="{Binding OriginalValueText, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                    <TextBlock Text="{Binding ValidationError}"
+                                                               Margin="0,3,0,0"
+                                                               FontSize="11"
+                                                               Foreground="#FCA5A5"
+                                                               Visibility="{Binding ValidationError, Converter={StaticResource HasValueToVis}}" />
+                                                </StackPanel>
+                                                <TextBox Grid.Column="1"
+                                                         Width="128"
+                                                         Padding="8,5"
+                                                         FontSize="12.5"
+                                                         FontFamily="Consolas"
+                                                         VerticalAlignment="Center"
+                                                         Style="{StaticResource DarkTextBoxStyle}"
+                                                         IsEnabled="{Binding IsEditable}"
+                                                         Text="{Binding EditValueText, UpdateSourceTrigger=PropertyChanged}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Grid>
+
+                    <!-- Sticky Commit / Discard Footer -->
+                    <Border Grid.Row="3"
+                            Background="{StaticResource BgSidebarBrush}"
+                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            BorderThickness="0,1,0,0"
+                            Padding="16,9"
+                            Visibility="{Binding ShowManagerFooter, Converter={StaticResource BoolToVis}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding PendingSummaryText}"
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="#C7D2FE"
+                                           Visibility="{Binding PendingSummaryText, Converter={StaticResource HasValueToVis}}" />
+                                <TextBlock Text="{Binding CommitBlockedReason}"
+                                           FontSize="11.5"
+                                           Foreground="#FCD34D"
+                                           Visibility="{Binding CommitBlockedReason, Converter={StaticResource HasValueToVis}}" />
+                                <TextBlock Text="{Binding StatusFeedbackText}"
+                                           FontSize="12"
+                                           Foreground="#6EE7B7"
+                                           Visibility="{Binding StatusFeedbackText, Converter={StaticResource HasValueToVis}}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="Discard"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Command="{Binding DiscardChangesCommand}"
+                                        Visibility="{Binding HasPendingChanges, Converter={StaticResource BoolToVis}}" />
+                                <Button Margin="8,0,0,0"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        Command="{Binding CommitChangesCommand}"
+                                        Visibility="{Binding HasPendingChanges, Converter={StaticResource BoolToVis}}">
+                                    <Button.Content>
+                                        <TextBlock>
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="Commit Changes" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsCommitting}" Value="True">
+                                                            <Setter Property="Text" Value="Committing..." />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Button.Content>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
             </Grid>
 
-            <!-- SECTION 2: ACHIEVEMENT & STATS MANAGER -->
-            <Grid Grid.Row="2"
-                  Margin="24,20"
-                  Visibility="{Binding ActiveSection, Converter={StaticResource EnumToVis}, ConverterParameter=Achievements}">
+            <!-- ==================== VIEW 3: MULTI-GAME IDLER ==================== -->
+            <Grid Visibility="{Binding ActiveSection, Converter={StaticResource EnumToVis}, ConverterParameter=Idler}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- Game Header Bar -->
+                <!-- Compact Idler Controls Bar -->
                 <Border Grid.Row="0"
+                        Margin="16,12,16,8"
                         Background="{StaticResource BgSurfaceBrush}"
                         BorderBrush="{StaticResource BorderSubtleBrush}"
                         BorderThickness="1"
-                        CornerRadius="10"
-                        Padding="14"
-                        Margin="0,0,0,14">
+                        CornerRadius="8"
+                        Padding="12,10">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="128" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <Border Grid.Column="0" Height="60" CornerRadius="6" Background="{StaticResource BgElevatedBrush}" ClipToBounds="True">
-                            <Image Source="{Binding SelectedGameHeaderPath, Converter={StaticResource PathToImage}}"
-                                   Stretch="UniformToFill"
-                                   RenderOptions.BitmapScalingMode="HighQuality" />
-                        </Border>
-
-                        <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           Text="{Binding SelectedGameTitle}"
-                                           Style="{StaticResource PageTitleStyle}"
-                                           TextTrimming="CharacterEllipsis" />
-                                <Border Grid.Column="1"
-                                        Background="{StaticResource BgElevatedBrush}"
-                                        BorderBrush="{StaticResource BorderSubtleBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="5"
-                                        Padding="7,2"
-                                        Margin="10,0,0,0"
-                                        VerticalAlignment="Center"
-                                        Visibility="{Binding HasSelectedGame, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Text="{Binding SelectedGameAppId}" Style="{StaticResource MonoMetaStyle}" />
-                                </Border>
-                            </Grid>
-                            <TextBlock Text="{Binding AchievementSummaryText}"
-                                       Style="{StaticResource MutedCaptionStyle}"
-                                       Margin="0,4,0,0" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <!-- Sub-Tab Toggle -->
-                            <Border Background="{StaticResource BgCanvasBrush}"
-                                    BorderBrush="{StaticResource BorderSubtleBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="7"
-                                    Padding="3"
-                                    Margin="0,0,10,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton Style="{StaticResource PillFilterRadioStyle}" GroupName="ManagerSubTab" Content="Achievements"
-                                                 IsChecked="{Binding ManagerSubTab, Converter={StaticResource EnumEquals}, ConverterParameter=Achievements}" />
-                                    <RadioButton Style="{StaticResource PillFilterRadioStyle}" GroupName="ManagerSubTab" Content="Stats"
-                                                 IsChecked="{Binding ManagerSubTab, Converter={StaticResource EnumEquals}, ConverterParameter=Stats}" />
-                                </StackPanel>
-                            </Border>
-
-                            <Button Style="{StaticResource SecondaryButtonStyle}"
-                                    Command="{Binding ToggleIdleGameCommand}"
-                                    CommandParameter="{Binding SelectedGameAppId}"
-                                    IsEnabled="{Binding HasSelectedGame}"
-                                    Margin="0,0,8,0">
-                                <Button.Content>
-                                    <TextBlock>
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="Idle Game" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsSelectedGameIdling}" Value="True">
-                                                        <Setter Property="Text" Value="Stop Idling" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </Button.Content>
-                            </Button>
-
-                            <Button Style="{StaticResource GhostButtonStyle}"
-                                    Command="{Binding ReloadSelectedGameCommand}"
-                                    IsEnabled="{Binding HasSelectedGame}"
-                                    Content="Reload" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
-
-                <!-- Toolbar (Achievements Tab) -->
-                <DockPanel Grid.Row="1"
-                           Margin="0,0,0,12"
-                           Visibility="{Binding ManagerSubTab, Converter={StaticResource EnumToVis}, ConverterParameter=Achievements}">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <CheckBox Style="{StaticResource MinimalToggleSwitchStyle}"
-                                  IsChecked="{Binding RevealHiddenAchievements}"
-                                  Margin="0,0,14,0">
-                            <TextBlock Text="Reveal Hidden" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                        </CheckBox>
-
-                        <Button Style="{StaticResource SecondaryButtonStyle}"
-                                Command="{Binding UnlockAllCommand}"
-                                Content="Unlock All"
-                                Margin="0,0,6,0" />
-                        <Button Style="{StaticResource SecondaryButtonStyle}"
-                                Command="{Binding LockAllCommand}"
-                                Content="Lock All"
-                                Margin="0,0,6,0" />
-                        <Button Style="{StaticResource DangerButtonStyle}"
-                                Command="{Binding RequestResetStatsCommand}"
-                                Content="Reset Stats" />
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBox Width="250"
-                                 Style="{StaticResource DarkTextBoxStyle}"
-                                 Text="{Binding AchievementSearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                                 Tag="Search achievements..."
-                                 Margin="0,0,12,0" />
-
-                        <RadioButton Style="{StaticResource PillFilterRadioStyle}" GroupName="AchFilter" Content="All"
-                                     IsChecked="{Binding AchievementFilter, Converter={StaticResource EnumEquals}, ConverterParameter=All}" Margin="0,0,4,0" />
-                        <RadioButton Style="{StaticResource PillFilterRadioStyle}" GroupName="AchFilter" Content="Locked"
-                                     IsChecked="{Binding AchievementFilter, Converter={StaticResource EnumEquals}, ConverterParameter=Locked}" Margin="0,0,4,0" />
-                        <RadioButton Style="{StaticResource PillFilterRadioStyle}" GroupName="AchFilter" Content="Unlocked"
-                                     IsChecked="{Binding AchievementFilter, Converter={StaticResource EnumEquals}, ConverterParameter=Unlocked}" Margin="0,0,4,0" />
-                        <RadioButton Style="{StaticResource PillFilterRadioStyle}" GroupName="AchFilter" Content="Hidden"
-                                     IsChecked="{Binding AchievementFilter, Converter={StaticResource EnumEquals}, ConverterParameter=Hidden}" />
-                    </StackPanel>
-                </DockPanel>
-
-                <!-- Manager Body (Achievements + Stats + Shared Empty/Loading Overlay) -->
-                <Grid Grid.Row="2">
-                    <!-- Achievements List -->
-                    <ListBox ItemsSource="{Binding FilteredAchievements}"
-                             Background="Transparent"
-                             BorderThickness="0"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             VirtualizingStackPanel.IsVirtualizing="True"
-                             VirtualizingStackPanel.VirtualizationMode="Recycling"
-                             Visibility="{Binding ManagerSubTab, Converter={StaticResource EnumToVis}, ConverterParameter=Achievements}">
-                        <ListBox.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <VirtualizingStackPanel />
-                            </ItemsPanelTemplate>
-                        </ListBox.ItemsPanel>
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem">
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                <Setter Property="Padding" Value="0" />
-                                <Setter Property="Margin" Value="0,0,0,7" />
-                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ListBoxItem">
-                                            <ContentPresenter />
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ListBox.ItemContainerStyle>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Border CornerRadius="8" Padding="12,10" BorderThickness="1">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
-                                            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsDirty}" Value="True">
-                                                    <Setter Property="Background" Value="#1B1914" />
-                                                    <Setter Property="BorderBrush" Value="{StaticResource AmberBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="48" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <!-- Achievement Icon -->
-                                        <Border Grid.Column="0"
-                                                Width="44" Height="44"
-                                                CornerRadius="7"
-                                                Background="{StaticResource BgElevatedBrush}"
-                                                BorderBrush="{StaticResource BorderSubtleBrush}"
-                                                BorderThickness="1"
-                                                ClipToBounds="True">
-                                            <Image Source="{Binding CurrentIconPath, Converter={StaticResource PathToImage}}"
-                                                   Stretch="UniformToFill"
-                                                   RenderOptions.BitmapScalingMode="HighQuality" />
-                                        </Border>
-
-                                        <!-- Title & Description -->
-                                        <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0"
-                                                           Text="{Binding DisplayTitle}"
-                                                           Style="{StaticResource CardTitleStyle}"
-                                                           TextTrimming="CharacterEllipsis" />
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0">
-                                                    <Border Background="{StaticResource BgElevatedBrush}"
-                                                            BorderBrush="{StaticResource BorderSubtleBrush}"
-                                                            BorderThickness="1"
-                                                            CornerRadius="4"
-                                                            Padding="6,1"
-                                                            Visibility="{Binding IsHidden, Converter={StaticResource BoolToVis}}">
-                                                        <TextBlock Text="Hidden" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" />
-                                                    </Border>
-                                                    <Border Background="{StaticResource RoseSubtleBrush}"
-                                                            BorderBrush="#5B242B"
-                                                            BorderThickness="1"
-                                                            CornerRadius="4"
-                                                            Padding="6,1"
-                                                            Margin="6,0,0,0"
-                                                            Visibility="{Binding IsProtected, Converter={StaticResource BoolToVis}}">
-                                                        <TextBlock Text="Protected" FontSize="10" Foreground="#FCA5A5" />
-                                                    </Border>
-                                                    <Border Background="{StaticResource AmberSubtleBrush}"
-                                                            BorderBrush="{StaticResource AmberBrush}"
-                                                            BorderThickness="1"
-                                                            CornerRadius="4"
-                                                            Padding="6,1"
-                                                            Margin="6,0,0,0"
-                                                            Visibility="{Binding PendingActionBadge, Converter={StaticResource HasValueToVis}}">
-                                                        <TextBlock Text="{Binding PendingActionBadge}" FontSize="10" Foreground="#FDE68A" />
-                                                    </Border>
-                                                </StackPanel>
-                                            </Grid>
-
-                                            <TextBlock Text="{Binding DisplayDescription}"
-                                                       Style="{StaticResource MutedCaptionStyle}"
-                                                       TextWrapping="Wrap"
-                                                       Margin="0,3,0,0" />
-
-                                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                                <TextBlock Text="{Binding Id}" Style="{StaticResource MonoMetaStyle}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-                                                <TextBlock Text="{Binding UnlockTimeText, StringFormat=' · {0}'}"
-                                                           FontSize="11"
-                                                           Foreground="{StaticResource EmeraldBrush}"
-                                                           Visibility="{Binding UnlockTimeText, Converter={StaticResource HasValueToVis}}" />
-                                            </StackPanel>
-                                        </StackPanel>
-
-                                        <!-- Toggle -->
-                                        <CheckBox Grid.Column="2"
-                                                  Style="{StaticResource MinimalToggleSwitchStyle}"
-                                                  IsChecked="{Binding IsAchieved, Mode=TwoWay}"
-                                                  IsEnabled="{Binding IsEditable}"
-                                                  VerticalAlignment="Center" />
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-
-                    <!-- Stats Editor Tab -->
-                    <Grid Visibility="{Binding ManagerSubTab, Converter={StaticResource EnumToVis}, ConverterParameter=Stats}">
-                        <TextBlock Text="No numeric stats defined for this game."
-                                   Style="{StaticResource MutedCaptionStyle}"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center"
-                                   Visibility="{Binding FilteredStats.Count, Converter={StaticResource EmptyToVis}}" />
-
-                        <ListBox ItemsSource="{Binding FilteredStats}"
-                                 Background="Transparent"
-                                 BorderThickness="0"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                 VirtualizingStackPanel.IsVirtualizing="True"
-                                 VirtualizingStackPanel.VirtualizationMode="Recycling">
-                            <ListBox.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <VirtualizingStackPanel />
-                                </ItemsPanelTemplate>
-                            </ListBox.ItemsPanel>
-                            <ListBox.ItemContainerStyle>
-                                <Style TargetType="ListBoxItem">
-                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                    <Setter Property="Padding" Value="0" />
-                                    <Setter Property="Margin" Value="0,0,0,7" />
-                                    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="ListBoxItem">
-                                                <ContentPresenter />
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
-                            </ListBox.ItemContainerStyle>
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <Border CornerRadius="8" Padding="14,10" BorderThickness="1">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
-                                                <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsDirty}" Value="True">
-                                                        <Setter Property="Background" Value="#1B1914" />
-                                                        <Setter Property="BorderBrush" Value="{StaticResource AmberBrush}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="180" />
-                                            </Grid.ColumnDefinitions>
-
-                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Grid.Column="0"
-                                                               Text="{Binding DisplayName}"
-                                                               Style="{StaticResource CardTitleStyle}"
-                                                               TextTrimming="CharacterEllipsis" />
-                                                    <Border Grid.Column="1"
-                                                            Background="{StaticResource BgElevatedBrush}"
-                                                            BorderBrush="{StaticResource BorderSubtleBrush}"
-                                                            BorderThickness="1"
-                                                            CornerRadius="4"
-                                                            Padding="6,1"
-                                                            Margin="8,0,0,0">
-                                                        <TextBlock Text="{Binding KindLabel}" Style="{StaticResource MonoMetaStyle}" FontSize="10" />
-                                                    </Border>
-                                                </Grid>
-                                                <TextBlock Text="{Binding Id}" Style="{StaticResource MonoMetaStyle}" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0" />
-                                                <TextBlock Text="{Binding ConstraintsText}" Style="{StaticResource MutedCaptionStyle}" FontSize="11.5" Margin="0,2,0,0" />
-                                                <TextBlock Text="{Binding ValidationError}"
-                                                           Foreground="{StaticResource RoseBrush}"
-                                                           FontSize="11.5"
-                                                           Margin="0,3,0,0"
-                                                           Visibility="{Binding ValidationError, Converter={StaticResource HasValueToVis}}" />
-                                            </StackPanel>
-
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                <TextBox Style="{StaticResource DarkTextBoxStyle}"
-                                                         Text="{Binding EditValueText, UpdateSourceTrigger=PropertyChanged}"
-                                                         IsEnabled="{Binding IsEditable}"
-                                                         FontFamily="{StaticResource MonoFont}" />
-                                                <TextBlock Text="{Binding OriginalValueText, StringFormat='Original: {0}'}"
-                                                           Style="{StaticResource MonoMetaStyle}"
-                                                           FontSize="10.5"
-                                                           Foreground="{StaticResource TextMutedBrush}"
-                                                           Margin="2,4,0,0" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                    </Grid>
-
-                    <!-- Shared Empty Game Selection Prompt (Covers both Achievements & Stats) -->
-                    <Border Background="{StaticResource BgCanvasBrush}"
-                            Panel.ZIndex="9"
-                            Visibility="{Binding HasSelectedGame, Converter={StaticResource InverseBoolToVis}}">
-                        <TextBlock Text="Select any game from the Library or press Ctrl+K to inspect and manage achievements and stats."
-                                   Style="{StaticResource MutedCaptionStyle}"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center" />
-                    </Border>
-
-                    <!-- Shared Loading Overlay (Covers both Achievements & Stats) -->
-                    <Border Background="{StaticResource BgCanvasBrush}"
-                            Opacity="0.88"
-                            Panel.ZIndex="10"
-                            Visibility="{Binding IsLoadingGame, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="Connecting isolated worker to Steam..."
-                                   FontSize="13.5"
-                                   Foreground="{StaticResource TextSecondaryBrush}"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center" />
-                    </Border>
-                </Grid>
-
-                <!-- Sticky Commit / Status Footer Bar -->
-                <Border Grid.Row="3"
-                        Background="{StaticResource BgElevatedBrush}"
-                        BorderBrush="{StaticResource BorderFocusBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="14,10"
-                        Margin="0,12,0,0"
-                        Visibility="{Binding ShowManagerFooter, Converter={StaticResource BoolToVis}}">
-
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right"
-                                    Orientation="Horizontal"
-                                    Visibility="{Binding HasPendingChanges, Converter={StaticResource BoolToVis}}">
-                            <Button Style="{StaticResource GhostButtonStyle}"
-                                    Command="{Binding DiscardChangesCommand}"
-                                    Content="Discard"
-                                    Margin="0,0,8,0" />
-                            <Button Style="{StaticResource PrimaryButtonStyle}"
-                                    Command="{Binding CommitChangesCommand}"
-                                    ToolTip="{Binding CommitBlockedReason}"
-                                    ToolTipService.ShowOnDisabled="True"
-                                    Content="Save / Commit Changes" />
-                        </StackPanel>
-
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{Binding PendingSummaryText}"
-                                       FontSize="13"
-                                       FontWeight="SemiBold"
-                                       Foreground="#FDE68A"
-                                       Visibility="{Binding HasPendingChanges, Converter={StaticResource BoolToVis}}" />
-                            <TextBlock Text="Committing changes to Steam..."
-                                       FontSize="12.5"
-                                       Foreground="{StaticResource TextSecondaryBrush}"
-                                       Visibility="{Binding IsCommitting, Converter={StaticResource BoolToVis}}" />
-                            <TextBlock Text="{Binding CommitBlockedReason}"
-                                       FontSize="11.5"
-                                       Foreground="#FCA5A5"
-                                       Margin="0,2,0,0"
-                                       Visibility="{Binding CommitBlockedReason, Converter={StaticResource HasValueToVis}}" />
-                            <TextBlock Text="{Binding StatusFeedbackText}"
-                                       FontSize="12.5"
-                                       Foreground="{StaticResource EmeraldBrush}"
-                                       Visibility="{Binding HasPendingChanges, Converter={StaticResource InverseBoolToVis}}" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-            </Grid>
-
-            <!-- SECTION 3: MULTI-GAME IDLER -->
-            <Grid Grid.Row="2"
-                  Margin="24,20"
-                  Visibility="{Binding ActiveSection, Converter={StaticResource EnumToVis}, ConverterParameter=Idler}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-
-                <DockPanel Grid.Row="0" Margin="0,0,0,16">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Background="{StaticResource BgElevatedBrush}"
-                                BorderBrush="{StaticResource BorderSubtleBrush}"
-                                BorderThickness="1"
-                                CornerRadius="6"
-                                Padding="10,6"
-                                Margin="0,0,8,0">
-                            <TextBlock Text="{Binding IdlerCapacityText}" Style="{StaticResource MonoMetaStyle}" />
-                        </Border>
-                        <Button Style="{StaticResource SecondaryButtonStyle}"
-                                Command="{Binding MinimizeToTrayCommand}"
-                                Content="Minimize to Tray"
-                                Margin="0,0,8,0" />
-                        <Button Style="{StaticResource DangerButtonStyle}"
-                                Command="{Binding StopAllIdlingCommand}"
-                                Content="Stop All"
-                                IsEnabled="{Binding HasActiveIdlerSessions}" />
-                    </StackPanel>
-
-                    <StackPanel>
-                        <TextBlock Text="Pure Local Multi-Game Idler" Style="{StaticResource PageTitleStyle}" />
-                        <TextBlock Text="Each active game runs in an isolated Job-Object worker process (32-app Steam concurrency cap)."
-                                   Style="{StaticResource MutedCaptionStyle}"
-                                   Margin="0,4,0,0" />
-                    </StackPanel>
-                </DockPanel>
-
-                <!-- Quick Start & Default Auto-Stop Bar -->
-                <Border Grid.Row="1"
-                        Background="{StaticResource BgSurfaceBrush}"
-                        BorderBrush="{StaticResource BorderSubtleBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="12"
-                        Margin="0,0,0,14">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Default Auto-Stop:" Style="{StaticResource MutedCaptionStyle}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <RadioButton Style="{StaticResource PillFilterRadioStyle}" GroupName="DefaultAutoStop" Content="None"
-                                         IsChecked="{Binding SelectedDefaultAutoStopMinutes, Mode=OneWay, Converter={StaticResource EnumEquals}, ConverterParameter=0}"
-                                         Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="0" Margin="0,0,4,0" />
-                            <RadioButton Style="{StaticResource PillFilterRadioStyle}" GroupName="DefaultAutoStop" Content="30m"
-                                         IsChecked="{Binding SelectedDefaultAutoStopMinutes, Mode=OneWay, Converter={StaticResource EnumEquals}, ConverterParameter=30}"
-                                         Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="30" Margin="0,0,4,0" />
-                            <RadioButton Style="{StaticResource PillFilterRadioStyle}" GroupName="DefaultAutoStop" Content="1h"
-                                         IsChecked="{Binding SelectedDefaultAutoStopMinutes, Mode=OneWay, Converter={StaticResource EnumEquals}, ConverterParameter=60}"
-                                         Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="60" Margin="0,0,4,0" />
-                            <RadioButton Style="{StaticResource PillFilterRadioStyle}" GroupName="DefaultAutoStop" Content="2h"
-                                         IsChecked="{Binding SelectedDefaultAutoStopMinutes, Mode=OneWay, Converter={StaticResource EnumEquals}, ConverterParameter=120}"
-                                         Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="120" Margin="0,0,4,0" />
-                            <RadioButton Style="{StaticResource PillFilterRadioStyle}" GroupName="DefaultAutoStop" Content="4h"
-                                         IsChecked="{Binding SelectedDefaultAutoStopMinutes, Mode=OneWay, Converter={StaticResource EnumEquals}, ConverterParameter=240}"
-                                         Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="240" />
-                        </StackPanel>
-
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBox Width="170"
+                        <!-- Start Manual AppID -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBox Width="120"
                                      Style="{StaticResource DarkTextBoxStyle}"
-                                     Text="{Binding IdlerManualAppIdText, UpdateSourceTrigger=PropertyChanged}"
-                                     Tag="Enter Steam AppID..."
-                                     Margin="0,0,8,0">
+                                     Padding="8,5"
+                                     FontSize="12.5"
+                                     Tag="AppID to idle"
+                                     Text="{Binding IdlerManualAppIdText, UpdateSourceTrigger=PropertyChanged}">
                                 <TextBox.InputBindings>
                                     <KeyBinding Key="Return" Command="{Binding StartIdleByManualAppIdCommand}" />
                                 </TextBox.InputBindings>
                             </TextBox>
-                            <Button Style="{StaticResource PrimaryButtonStyle}"
-                                    Command="{Binding StartIdleByManualAppIdCommand}"
-                                    Content="Start Idling" />
+                            <Button Content="Start Idling"
+                                    Margin="6,0,0,0"
+                                    Padding="11,5"
+                                    FontSize="12"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Command="{Binding StartIdleByManualAppIdCommand}" />
                         </StackPanel>
-                    </DockPanel>
+
+                        <!-- Auto-Stop Default Presets -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                            <TextBlock Text="Auto-stop:" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <Button Content="Off" Padding="8,4" FontSize="11" Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="0">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedDefaultAutoStopMinutes}" Value="0">
+                                                <Setter Property="Background" Value="{StaticResource AccentSubtleBrush}" />
+                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                                <Setter Property="Foreground" Value="#E0E7FF" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="30m" Margin="4,0,0,0" Padding="8,4" FontSize="11" Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="30">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedDefaultAutoStopMinutes}" Value="30">
+                                                <Setter Property="Background" Value="{StaticResource AccentSubtleBrush}" />
+                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                                <Setter Property="Foreground" Value="#E0E7FF" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="1h" Margin="4,0,0,0" Padding="8,4" FontSize="11" Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="60">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedDefaultAutoStopMinutes}" Value="60">
+                                                <Setter Property="Background" Value="{StaticResource AccentSubtleBrush}" />
+                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                                <Setter Property="Foreground" Value="#E0E7FF" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="2h" Margin="4,0,0,0" Padding="8,4" FontSize="11" Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="120">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedDefaultAutoStopMinutes}" Value="120">
+                                                <Setter Property="Background" Value="{StaticResource AccentSubtleBrush}" />
+                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                                <Setter Property="Foreground" Value="#E0E7FF" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="4h" Margin="4,0,0,0" Padding="8,4" FontSize="11" Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="240">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedDefaultAutoStopMinutes}" Value="240">
+                                                <Setter Property="Background" Value="{StaticResource AccentSubtleBrush}" />
+                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                                <Setter Property="Foreground" Value="#E0E7FF" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </StackPanel>
+
+                        <!-- Capacity + Stop All -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Background="{StaticResource BgElevatedBrush}"
+                                    BorderBrush="{StaticResource BorderSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="5"
+                                    Padding="8,4"
+                                    Margin="0,0,8,0">
+                                <TextBlock FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}">
+                                    <Run Text="{Binding IdlerCapacityText, Mode=OneWay}" />
+                                    <Run Text=" active" />
+                                </TextBlock>
+                            </Border>
+                            <Button Content="Stop All"
+                                    Padding="10,5"
+                                    FontSize="12"
+                                    Style="{StaticResource DangerButtonStyle}"
+                                    Command="{Binding StopAllIdlingCommand}"
+                                    IsEnabled="{Binding HasActiveIdlerSessions}" />
+                        </StackPanel>
+                    </Grid>
                 </Border>
 
-                <!-- Active Idler Sessions -->
-                <Grid Grid.Row="2">
-                    <TextBlock Text="No games are currently idling. Start a session above or click 'Idle' on any game in your Library."
-                               Style="{StaticResource MutedCaptionStyle}"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"
-                               Visibility="{Binding ActiveIdlerCount, Converter={StaticResource EmptyToVis}}" />
-
+                <!-- Active Idling Sessions List -->
+                <Grid Grid.Row="1">
                     <ListBox ItemsSource="{Binding ActiveIdlerSessions}"
+                             ItemContainerStyle="{StaticResource FlatListBoxItemStyle}"
                              Background="Transparent"
                              BorderThickness="0"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem">
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                <Setter Property="Padding" Value="0" />
-                                <Setter Property="Margin" Value="0,0,0,8" />
-                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ListBoxItem">
-                                            <ContentPresenter />
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ListBox.ItemContainerStyle>
+                             Padding="16,0,16,14"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.CanContentScroll="True"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Pixel">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{StaticResource BgSurfaceBrush}"
+                                <Border Margin="0,0,0,6"
+                                        Padding="10,8"
+                                        CornerRadius="7"
+                                        Background="{StaticResource BgSurfaceBrush}"
                                         BorderBrush="{StaticResource BorderSubtleBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="8"
-                                        Padding="12">
+                                        BorderThickness="1">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="120" />
+                                            <ColumnDefinition Width="90" />
                                             <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
-                                        <Border Grid.Column="0" Height="56" CornerRadius="6" Background="{StaticResource BgElevatedBrush}" ClipToBounds="True">
-                                            <Image Source="{Binding HeaderImagePath, Converter={StaticResource PathToImage}}"
+                                        <Border Grid.Column="0"
+                                                Width="84" Height="40"
+                                                CornerRadius="4"
+                                                ClipToBounds="True"
+                                                Background="{StaticResource BgElevatedBrush}">
+                                            <Image Source="{Binding HeaderImagePath, Converter={StaticResource PathToImage}, ConverterParameter=Header}"
                                                    Stretch="UniformToFill"
-                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                                   RenderOptions.BitmapScalingMode="Linear" />
                                         </Border>
 
-                                        <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0"
-                                                           Text="{Binding GameName}"
-                                                           Style="{StaticResource CardTitleStyle}"
-                                                           TextTrimming="CharacterEllipsis" />
-                                                <Border Grid.Column="1"
-                                                        Background="{StaticResource BgElevatedBrush}"
-                                                        BorderBrush="{StaticResource BorderSubtleBrush}"
-                                                        BorderThickness="1"
-                                                        CornerRadius="4"
-                                                        Padding="6,1"
-                                                        Margin="8,0,0,0">
-                                                    <TextBlock Text="{Binding AppIdBadge}" Style="{StaticResource MonoMetaStyle}" FontSize="10.5" />
-                                                </Border>
-                                            </Grid>
-
-                                            <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                                                <TextBlock Text="{Binding ElapsedText}"
-                                                           FontFamily="{StaticResource MonoFont}"
-                                                           FontSize="13"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="{StaticResource EmeraldBrush}" />
-                                                <TextBlock Text=" · " Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding RemainingText}"
-                                                           Style="{StaticResource MutedCaptionStyle}"
-                                                           VerticalAlignment="Center" />
-                                            </StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="10,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding GameName}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0">
+                                                <Run Text="AppID " />
+                                                <Run Text="{Binding AppIdBadge, Mode=OneWay}" />
+                                                <Run Text=" · " />
+                                                <Run Text="{Binding RemainingText, Mode=OneWay}" />
+                                            </TextBlock>
                                         </StackPanel>
 
-                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Style="{StaticResource GhostButtonStyle}" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="0" Content="No Timer" Margin="0,0,2,0" />
-                                            <Button Style="{StaticResource GhostButtonStyle}" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="30" Content="30m" Margin="0,0,2,0" />
-                                            <Button Style="{StaticResource GhostButtonStyle}" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="60" Content="1h" Margin="0,0,2,0" />
-                                            <Button Style="{StaticResource GhostButtonStyle}" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="120" Content="2h" Margin="0,0,8,0" />
-                                            <Button Style="{StaticResource DangerButtonStyle}"
-                                                    Command="{Binding DataContext.StopIdleGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    CommandParameter="{Binding AppId}"
-                                                    Content="Stop" />
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <TextBlock Text="{Binding ElapsedText}"
+                                                       FontFamily="Consolas"
+                                                       FontSize="15"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource EmeraldBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,12,0" />
+                                            <Button Content="30m" Padding="7,3" FontSize="11" Style="{StaticResource GhostButtonStyle}" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="30" />
+                                            <Button Content="1h" Padding="7,3" FontSize="11" Style="{StaticResource GhostButtonStyle}" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="60" />
+                                            <Button Content="Off" Padding="7,3" FontSize="11" Style="{StaticResource GhostButtonStyle}" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="0" />
                                         </StackPanel>
+
+                                        <Button Grid.Column="3"
+                                                Content="Stop"
+                                                Padding="11,5"
+                                                FontSize="12"
+                                                VerticalAlignment="Center"
+                                                Style="{StaticResource DangerButtonStyle}"
+                                                Command="{Binding DataContext.StopIdleGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding AppId}" />
                                     </Grid>
                                 </Border>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
+
+                    <!-- Empty Idler State -->
+                    <StackPanel HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding HasActiveIdlerSessions, Converter={StaticResource InverseBoolToVis}}">
+                        <TextBlock Text="No active idler sessions"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="Start idling up to 32 games simultaneously from the Games view or enter an AppID above."
+                                   Margin="0,4,0,0"
+                                   FontSize="12.5"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   HorizontalAlignment="Center" />
+                    </StackPanel>
                 </Grid>
             </Grid>
         </Grid>
 
-        <!-- CTRL+K QUICK SWITCHER OVERLAY -->
-        <Border Grid.ColumnSpan="2"
-                Background="#A606080B"
-                Visibility="{Binding IsQuickSwitcherOpen, Converter={StaticResource BoolToVis}}"
-                MouseDown="OnOverlayBackdropMouseDown">
-            <Border Width="560"
-                    MaxHeight="440"
-                    VerticalAlignment="Top"
-                    Margin="0,90,0,0"
-                    Background="{StaticResource BgSurfaceBrush}"
+        <!-- ==================== MODAL 1: AUTO-UPDATE PROMPT ==================== -->
+        <Grid Grid.RowSpan="3"
+              Background="#AA07090C"
+              MouseDown="OnUpdateBackdropMouseDown"
+              Visibility="{Binding IsUpdateModalOpen, Converter={StaticResource BoolToVis}}">
+            <Border Width="480"
+                    Background="{StaticResource BgElevatedBrush}"
                     BorderBrush="{StaticResource BorderFocusBrush}"
                     BorderThickness="1"
-                    CornerRadius="12"
+                    CornerRadius="10"
+                    Padding="20"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Center">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Image Source="pack://application:,,,/Assets/tally-64.png" Width="26" Height="26" />
+                        <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="Tally Update Available" FontSize="15.5" FontWeight="SemiBold" />
+                            <TextBlock FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0">
+                                <Run Text="{Binding AvailableUpdate.CurrentVersion, Mode=OneWay}" />
+                                <Run Text=" → " />
+                                <Run Text="{Binding AvailableUpdate.LatestTag, Mode=OneWay}" FontWeight="SemiBold" Foreground="#C7D2FE" />
+                                <Run Text=" · " />
+                                <Run Text="{Binding InstallModeBadge, Mode=OneWay}" />
+                                <Run Text=" " />
+                                <Run Text="{Binding UpdateAssetSizeText, Mode=OneWay}" />
+                            </TextBlock>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <TextBlock Text="A new release of Tally is ready. Downloads are verified with SHA-256 before applying."
+                               Margin="0,12,0,8"
+                               FontSize="12"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               TextWrapping="Wrap" />
+
+                    <!-- Release Notes -->
+                    <Border Background="{StaticResource BgSurfaceBrush}"
+                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10"
+                            MaxHeight="170">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <TextBlock Text="{Binding AvailableUpdate.ReleaseNotes}"
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" />
+                        </ScrollViewer>
+                    </Border>
+
+                    <!-- Download & Verification Progress -->
+                    <StackPanel Margin="0,12,0,0"
+                                Visibility="{Binding UpdateStatusText, Converter={StaticResource HasValueToVis}}">
+                        <ProgressBar Style="{StaticResource CompactProgressBarStyle}"
+                                     Minimum="0"
+                                     Maximum="100"
+                                     Value="{Binding UpdateDownloadProgress}"
+                                     Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Text="{Binding UpdateStatusText}"
+                                   Margin="0,6,0,0"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <CheckBox Margin="0,12,0,14"
+                              Style="{StaticResource DarkCheckBoxStyle}"
+                              Content="Check for updates automatically on startup"
+                              IsChecked="{Binding AutoCheckUpdates, Mode=TwoWay}" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal">
+                            <Button Content="Skip"
+                                    Padding="10,6"
+                                    FontSize="12"
+                                    Style="{StaticResource GhostButtonStyle}"
+                                    Command="{Binding SkipAvailableUpdateCommand}" />
+                            <Button Content="GitHub"
+                                    Margin="4,0,0,0"
+                                    Padding="10,6"
+                                    FontSize="12"
+                                    Style="{StaticResource GhostButtonStyle}"
+                                    Command="{Binding OpenReleasePageCommand}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                            <Button Content="Later"
+                                    Padding="12,6"
+                                    FontSize="12"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Command="{Binding CloseUpdateModalCommand}" />
+                            <Button Margin="8,0,0,0"
+                                    Padding="14,6"
+                                    FontSize="12"
+                                    Content="{Binding UpdateActionLabel}"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Command="{Binding DownloadAndApplyUpdateCommand}" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ==================== MODAL 2: CTRL+K QUICK SWITCHER ==================== -->
+        <Grid Grid.RowSpan="3"
+              Background="#AA07090C"
+              MouseDown="OnOverlayBackdropMouseDown"
+              Visibility="{Binding IsQuickSwitcherOpen, Converter={StaticResource BoolToVis}}">
+            <Border Width="520"
+                    MaxHeight="420"
+                    Background="{StaticResource BgElevatedBrush}"
+                    BorderBrush="{StaticResource BorderFocusBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
                     Padding="12"
-                    PreviewKeyDown="OnQuickSwitcherKeyDown">
+                    VerticalAlignment="Top"
+                    Margin="0,72,0,0">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -1104,122 +1450,111 @@
                     <TextBox x:Name="QuickSwitcherSearchBox"
                              Grid.Row="0"
                              Style="{StaticResource DarkTextBoxStyle}"
+                             Tag="Jump to game or enter Steam AppID..."
                              Text="{Binding QuickSwitcherQuery, UpdateSourceTrigger=PropertyChanged}"
-                             Tag="Jump to game by name or AppID..."
-                             Margin="0,0,0,10" />
+                             PreviewKeyDown="OnQuickSwitcherKeyDown" />
 
-                    <Grid Grid.Row="1">
-                        <TextBlock Text="No matching games found. Type a numeric AppID to open directly."
-                                   Style="{StaticResource MutedCaptionStyle}"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center"
-                                   Margin="0,24"
-                                   Visibility="{Binding QuickSwitcherResults.Count, Converter={StaticResource EmptyToVis}}" />
-
-                        <ListBox x:Name="QuickSwitcherListBox"
-                                 ItemsSource="{Binding QuickSwitcherResults}"
-                                 SelectedIndex="{Binding SelectedQuickSwitcherIndex, Mode=TwoWay}"
-                                 Background="Transparent"
-                                 BorderThickness="0"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                 MouseDoubleClick="OnQuickSwitcherDoubleClick">
-                            <ListBox.ItemContainerStyle>
-                                <Style TargetType="ListBoxItem">
-                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                    <Setter Property="Padding" Value="10,8" />
-                                    <Setter Property="Margin" Value="0,0,0,4" />
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="ListBoxItem">
-                                                <Border x:Name="ItemRoot"
-                                                        Background="Transparent"
-                                                        BorderBrush="Transparent"
-                                                        BorderThickness="1"
-                                                        CornerRadius="7"
-                                                        Padding="{TemplateBinding Padding}">
-                                                    <ContentPresenter />
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="ItemRoot" Property="Background" Value="{StaticResource BgHoverBrush}" />
-                                                    </Trigger>
-                                                    <Trigger Property="IsSelected" Value="True">
-                                                        <Setter TargetName="ItemRoot" Property="Background" Value="{StaticResource BgSelectedBrush}" />
-                                                        <Setter TargetName="ItemRoot" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
-                            </ListBox.ItemContainerStyle>
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <DockPanel>
-                                        <Border DockPanel.Dock="Right"
-                                                Background="{StaticResource AccentSubtleBrush}"
-                                                BorderBrush="{StaticResource AccentBrush}"
-                                                BorderThickness="1"
-                                                CornerRadius="4"
-                                                Padding="6,1"
-                                                VerticalAlignment="Center"
-                                                Visibility="{Binding IsIdling, Converter={StaticResource BoolToVis}}">
-                                            <TextBlock Text="Idling" FontSize="10" Foreground="#C7D2FE" />
-                                        </Border>
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Title}" Style="{StaticResource CardTitleStyle}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource MutedCaptionStyle}" FontSize="11.5" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                    </Grid>
+                    <ListBox x:Name="QuickSwitcherListBox"
+                             Grid.Row="1"
+                             Margin="0,8,0,8"
+                             MaxHeight="280"
+                             ItemsSource="{Binding QuickSwitcherResults}"
+                             SelectedIndex="{Binding SelectedQuickSwitcherIndex, Mode=TwoWay}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             MouseDoubleClick="OnQuickSwitcherDoubleClick">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Padding" Value="10,7" />
+                                <Setter Property="Margin" Value="0,1" />
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="ItemBorder"
+                                                    Background="{TemplateBinding Background}"
+                                                    CornerRadius="6"
+                                                    Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource BgHoverBrush}" />
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource AccentSubtleBrush}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Right"
+                                            Background="{StaticResource EmeraldSubtleBrush}"
+                                            CornerRadius="4"
+                                            Padding="5,1"
+                                            VerticalAlignment="Center"
+                                            Visibility="{Binding IsIdling, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="Idling" FontSize="10" Foreground="{StaticResource EmeraldBrush}" />
+                                    </Border>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                        <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
 
                     <TextBlock Grid.Row="2"
-                               Text="Enter: Manage Achievements  ·  Shift+Enter: Toggle Idle  ·  Esc: Close"
+                               Text="Enter: Open Achievements  ·  Shift+Enter: Toggle Idler  ·  Esc: Close"
                                FontSize="11"
                                Foreground="{StaticResource TextMutedBrush}"
-                               Margin="4,8,4,0" />
+                               HorizontalAlignment="Right" />
                 </Grid>
             </Border>
-        </Border>
+        </Grid>
 
-        <!-- INLINE RESET STATS CONFIRMATION MODAL -->
-        <Border Grid.ColumnSpan="2"
-                Background="#A606080B"
-                Visibility="{Binding IsResetConfirmationOpen, Converter={StaticResource BoolToVis}}">
+        <!-- ==================== MODAL 3: RESET STATS CONFIRMATION ==================== -->
+        <Grid Grid.RowSpan="3"
+              Background="#AA07090C"
+              MouseDown="OnResetBackdropMouseDown"
+              Visibility="{Binding IsResetConfirmationOpen, Converter={StaticResource BoolToVis}}">
             <Border Width="420"
-                    VerticalAlignment="Center"
-                    Background="{StaticResource BgSurfaceBrush}"
-                    BorderBrush="{StaticResource BorderFocusBrush}"
+                    Background="{StaticResource BgElevatedBrush}"
+                    BorderBrush="#7F1D1D"
                     BorderThickness="1"
-                    CornerRadius="12"
-                    Padding="20">
+                    CornerRadius="10"
+                    Padding="20"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Center">
                 <StackPanel>
-                    <TextBlock Text="Reset Steam Stats" Style="{StaticResource PageTitleStyle}" FontSize="17" />
-                    <TextBlock Text="This immediately resets your recorded game statistics on Steam and cannot be undone."
-                               Style="{StaticResource MutedCaptionStyle}"
-                               TextWrapping="Wrap"
-                               Margin="0,8,0,14" />
+                    <TextBlock Text="Reset Steam Stats" FontSize="15.5" FontWeight="SemiBold" Foreground="#FCA5A5" />
+                    <TextBlock Margin="0,8,0,12"
+                               FontSize="12.5"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               TextWrapping="Wrap">
+                        <Run Text="This calls Steam's ResetAllStats immediately for " />
+                        <Run Text="{Binding SelectedGameTitle, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                        <Run Text=". This action cannot be undone automatically." />
+                    </TextBlock>
 
-                    <CheckBox Style="{StaticResource MinimalToggleSwitchStyle}"
-                              IsChecked="{Binding ConfirmResetIncludeAchievements}"
-                              Margin="0,0,0,18">
-                        <TextBlock Text="Also reset &amp; lock all achievements" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" />
-                    </CheckBox>
+                    <CheckBox Margin="0,0,0,16"
+                              Style="{StaticResource DarkCheckBoxStyle}"
+                              Content="Also reset all unlocked achievements"
+                              IsChecked="{Binding ConfirmResetIncludeAchievements, Mode=TwoWay}" />
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Style="{StaticResource GhostButtonStyle}"
-                                Command="{Binding CancelResetStatsCommand}"
-                                Content="Cancel"
-                                Margin="0,0,8,0" />
-                        <Button Style="{StaticResource DangerButtonStyle}"
-                                Command="{Binding ConfirmResetStatsCommand}"
-                                Content="Confirm Reset" />
+                        <Button Content="Cancel" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding CancelResetStatsCommand}" />
+                        <Button Content="Confirm Reset" Margin="8,0,0,0" Style="{StaticResource DangerButtonStyle}" Command="{Binding ConfirmResetStatsCommand}" />
                     </StackPanel>
                 </StackPanel>
             </Border>
-        </Border>
+        </Grid>
     </Grid>
 </Window>

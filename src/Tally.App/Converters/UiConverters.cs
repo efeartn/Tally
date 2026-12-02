@@ -6,6 +6,15 @@ using System.Windows.Media.Imaging;
 
 namespace Tally.App.Converters;
 
+public sealed class InverseBoolConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is bool b ? !b : true;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is bool b ? !b : false;
+}
+
 public sealed class BoolToVisibilityConverter : IValueConverter
 {
     public bool Invert { get; set; }
@@ -95,25 +104,15 @@ public sealed class FilePathToBitmapConverter : IValueConverter
 {
     public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        if (value is not string path || string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        if (value is not string path || string.IsNullOrWhiteSpace(path))
         {
             return null;
         }
 
-        try
-        {
-            var bmp = new BitmapImage();
-            bmp.BeginInit();
-            bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.UriSource = new Uri(path, UriKind.Absolute);
-            bmp.EndInit();
-            bmp.Freeze();
-            return bmp;
-        }
-        catch
-        {
-            return null;
-        }
+        string mode = parameter?.ToString() ?? "Header";
+        return string.Equals(mode, "Icon", StringComparison.OrdinalIgnoreCase)
+            ? BitmapImageCache.Icons.GetOrLoad(path)
+            : BitmapImageCache.Headers.GetOrLoad(path);
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>

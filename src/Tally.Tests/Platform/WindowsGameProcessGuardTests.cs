@@ -47,4 +47,25 @@ public sealed class WindowsGameProcessGuardTests
         Assert.False(result.HasVacProtectedGame);
         Assert.Empty(result.Warnings);
     }
+
+    [Fact]
+    public void EvaluateRunningProcesses_IgnoresWallpaperEngineAndSteamVrEvenWhenInstalledInKnownGames()
+    {
+        var knownGames = new List<SteamGame>
+        {
+            new(431960, "Wallpaper Engine", true, @"C:\Steam\steamapps\common\wallpaper_engine", null, 500, 0, false),
+            new(250820, "SteamVR", true, @"C:\Steam\steamapps\common\SteamVR", null, 120, 0, false),
+        };
+
+        var running = new List<RunningProcessSnapshot>
+        {
+            new(401, "wallpaper64", @"C:\Steam\steamapps\common\wallpaper_engine\wallpaper64.exe"),
+            new(402, "vrmonitor", @"C:\Steam\steamapps\common\SteamVR\bin\win64\vrmonitor.exe"),
+        };
+
+        var result = WindowsGameProcessGuard.EvaluateRunningProcesses(running, knownGames);
+
+        Assert.False(result.HasRunningGames);
+        Assert.Empty(result.Warnings);
+    }
 }

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Threading;
 using Tally.App.Platform.Windows;
@@ -6,6 +7,8 @@ using Tally.App.Views;
 using Tally.Core.Abstractions;
 using Tally.Core.Library;
 using Tally.Core.Services;
+using Tally.Core.Settings;
+using Tally.Core.Updates;
 
 namespace Tally.App;
 
@@ -14,11 +17,13 @@ public partial class App : Application
     private WindowsWorkerSupervisor? _workerSupervisor;
     private IdlerCoordinator? _idlerCoordinator;
     private LocalArtworkCacheService? _artworkCache;
+    private GitHubUpdateService? _updateService;
     private WindowsTrayService? _trayService;
     private MainViewModel? _mainViewModel;
     private MainWindow? _mainWindow;
     private DispatcherTimer? _environmentTimer;
     private DispatcherTimer? _idlerTimer;
+    private int _envTickCount;
     private bool _isIdlerTickRunning;
     private bool _cleanedUp;
 
@@ -32,7 +37,13 @@ public partial class App : Application
         var steamLocator = new WindowsSteamLocator();
         var libraryScanner = new SteamLibraryScanner();
         var processGuard = new WindowsGameProcessGuard();
+        var metadataResolver = new WindowsSteamMetadataResolver();
+        var metadataCache = new LocalMetadataCache();
+        var settingsStore = new AppSettingsStore();
+        var updateApplier = new WindowsUpdateApplier();
+
         _artworkCache = new LocalArtworkCacheService();
+        _updateService = new GitHubUpdateService();
         _workerSupervisor = new WindowsWorkerSupervisor();
         _idlerCoordinator = new IdlerCoordinator(_workerSupervisor);
         _trayService = new WindowsTrayService();
@@ -44,6 +55,11 @@ public partial class App : Application
             _idlerCoordinator,
             processGuard,
             _artworkCache,
+            metadataResolver,
+            metadataCache,
+            settingsStore,
+            _updateService,
+            updateApplier,
             SystemTimeProvider.Instance,
             action =>
             {
@@ -59,6 +75,8 @@ public partial class App : Application
 
         _mainViewModel.TrayStatusChanged += (_, status) =>
             _trayService.UpdateStatus(status.IdlingCount, status.IsSteamConnected);
+        _mainViewModel.PropertyChanged += OnMainViewModelPropertyChanged;
+        _mainViewModel.ExitForUpdateRequested += (_, _) => Dispatcher.BeginInvoke(ExitApplication);
 
         _mainWindow = new MainWindow(_mainViewModel);
 
@@ -83,14 +101,20 @@ public partial class App : Application
         _mainViewModel.Initialize();
         _mainWindow.Show();
 
+        // Background off-UI-thread environment polling: Steam status every 5s, process guard every 10s.
         _environmentTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
         {
-            Interval = TimeSpan.FromSeconds(3),
+            Interval = TimeSpan.FromSeconds(5),
         };
-        _environmentTimer.Tick += (_, _) => _mainViewModel?.PollEnvironment();
+        _environmentTimer.Tick += (_, _) =>
+        {
+            bool scanProcesses = (++_envTickCount % 2) == 0;
+            _ = _mainViewModel?.PollEnvironmentAsync(includeProcessScan: scanProcesses);
+        };
         _environmentTimer.Start();
 
-        _idlerTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher)
+        // 1s idler timer ONLY ticks while at least one game is actively idling (0% idle CPU overhead).
+        _idlerTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
         {
             Interval = TimeSpan.FromSeconds(1),
         };
@@ -114,7 +138,40 @@ public partial class App : Application
                 _isIdlerTickRunning = false;
             }
         };
-        _idlerTimer.Start();
+
+        // Check GitHub Releases automatically in the background shortly after startup.
+        _ = CheckUpdatesAfterStartupAsync();
+    }
+
+    private async Task CheckUpdatesAfterStartupAsync()
+    {
+        try
+        {
+            await Task.Delay(1200).ConfigureAwait(false);
+            if (!_cleanedUp && _mainViewModel is not null)
+            {
+                await _mainViewModel.CheckForUpdatesOnStartupAsync().ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // Never interrupt startup on offline update check.
+        }
+    }
+
+    private void OnMainViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.ActiveIdlerCount) && _mainViewModel is not null && _idlerTimer is not null)
+        {
+            if (_mainViewModel.ActiveIdlerCount > 0 && !_idlerTimer.IsEnabled)
+            {
+                _idlerTimer.Start();
+            }
+            else if (_mainViewModel.ActiveIdlerCount == 0 && _idlerTimer.IsEnabled)
+            {
+                _idlerTimer.Stop();
+            }
+        }
     }
 
     public void MinimizeToTray(bool showNotification)
@@ -184,7 +241,11 @@ public partial class App : Application
 
         _environmentTimer?.Stop();
         _idlerTimer?.Stop();
-        _mainViewModel?.Dispose();
+        if (_mainViewModel is not null)
+        {
+            _mainViewModel.PropertyChanged -= OnMainViewModelPropertyChanged;
+            _mainViewModel.Dispose();
+        }
         _trayService?.Dispose();
 
         try
@@ -205,6 +266,7 @@ public partial class App : Application
             // Ignore shutdown timeout.
         }
 
+        _updateService?.Dispose();
         _artworkCache?.Dispose();
     }
 

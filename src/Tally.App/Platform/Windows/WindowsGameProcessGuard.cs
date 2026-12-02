@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using Tally.Core.Abstractions;
 using Tally.Core.Models;
 
@@ -8,10 +8,21 @@ namespace Tally.App.Platform.Windows;
 public sealed record RunningProcessSnapshot(int ProcessId, string ProcessName, string? ExecutablePath);
 
 /// <summary>
-/// Detects running Steam games and VAC/anti-cheat executables so stat edits can be blocked safely.
+/// Lightweight Win32 Toolhelp32 process guard that detects running Steam games and VAC/anti-cheat processes
+/// with near-zero CPU and GC overhead (avoiding Process.GetProcesses() heap allocations).
 /// </summary>
 public sealed class WindowsGameProcessGuard : IGameProcessGuard
 {
+    private static readonly HashSet<string> SkippedSystemProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "System", "Registry", "Idle", "smss", "csrss", "wininit", "services", "lsass", "svchost",
+        "fontdrvhost", "dwm", "conhost", "explorer", "RuntimeBroker", "SearchHost", "SearchIndexer",
+        "sihost", "ctfmon", "audiodg", "TextInputHost", "ShellExperienceHost", "StartMenuExperienceHost",
+        "WmiPrvSE", "dllhost", "taskhostw", "spoolsv", "MsMpEng", "NisSrv", "SecurityHealthService",
+        "chrome", "msedge", "firefox", "brave", "opera", "discord", "Spotify", "Code", "devenv",
+        "WindowsTerminal", "powershell", "pwsh", "cmd", "dotnet", "steam", "steamwebhelper", "steamservice",
+    };
+
     private static readonly HashSet<string> VacProtectedExecutableNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "cs2",
@@ -75,35 +86,38 @@ public sealed class WindowsGameProcessGuard : IGameProcessGuard
         ArgumentNullException.ThrowIfNull(isOwnWorkerPid);
 
         int currentPid = Environment.ProcessId;
-        var snapshots = new List<RunningProcessSnapshot>();
-        var processes = Process.GetProcesses();
+        var snapshots = new List<RunningProcessSnapshot>(32);
 
-        try
+        using var snap = NativeMethods.CreateToolhelp32Snapshot(NativeMethods.TH32CS_SNAPPROCESS, 0);
+        if (snap.IsInvalid)
         {
-            foreach (var proc in processes)
-            {
-                try
-                {
-                    if (proc.Id == currentPid || proc.Id <= 4 || isOwnWorkerPid(proc.Id))
-                    {
-                        continue;
-                    }
-
-                    string? exePath = TryGetProcessExecutablePath(proc.Id);
-                    snapshots.Add(new RunningProcessSnapshot(proc.Id, proc.ProcessName, exePath));
-                }
-                catch
-                {
-                    // Ignore inaccessible or transient processes.
-                }
-            }
+            return new RunningGameCheckResult([]);
         }
-        finally
+
+        var entry = new PROCESSENTRY32W { dwSize = (uint)Marshal.SizeOf<PROCESSENTRY32W>() };
+        if (NativeMethods.Process32First(snap, ref entry))
         {
-            foreach (var proc in processes)
+            char[] pathBuffer = new char[1024];
+            do
             {
-                proc.Dispose();
+                int pid = unchecked((int)entry.th32ProcessID);
+                if (pid <= 4 || pid == currentPid || isOwnWorkerPid(pid))
+                {
+                    continue;
+                }
+
+                string exeFile = entry.szExeFile ?? string.Empty;
+                string procName = Path.GetFileNameWithoutExtension(exeFile);
+                if (string.IsNullOrEmpty(procName) || SkippedSystemProcesses.Contains(procName))
+                {
+                    continue;
+                }
+
+                // If process is already a known VAC executable name, no need to call OpenProcess unless path is available.
+                string? exePath = TryGetProcessExecutablePath(pid, pathBuffer);
+                snapshots.Add(new RunningProcessSnapshot(pid, procName, exePath));
             }
+            while (NativeMethods.Process32Next(snap, ref entry));
         }
 
         return EvaluateRunningProcesses(snapshots, knownGames);
@@ -154,25 +168,27 @@ public sealed class WindowsGameProcessGuard : IGameProcessGuard
                     fullExePath = proc.ExecutablePath;
                 }
 
-                foreach (var candidate in installedGames)
-                {
-                    if (fullExePath.StartsWith(candidate.NormalizedDir, StringComparison.OrdinalIgnoreCase))
-                    {
-                        matchedGame = candidate.Game;
-                        break;
-                    }
-                }
+                bool isIgnoredSubfolder = IgnoredSteamCommonSubfolders.Any(ignored =>
+                    fullExePath.Contains(ignored, StringComparison.OrdinalIgnoreCase));
 
-                insideSteamCommon =
-                    fullExePath.Contains(
+                if (!isIgnoredSubfolder)
+                {
+                    foreach (var candidate in installedGames)
+                    {
+                        if (fullExePath.StartsWith(candidate.NormalizedDir, StringComparison.OrdinalIgnoreCase))
+                        {
+                            matchedGame = candidate.Game;
+                            break;
+                        }
+                    }
+
+                    insideSteamCommon = fullExePath.Contains(
                         $"{Path.DirectorySeparatorChar}steamapps{Path.DirectorySeparatorChar}common{Path.DirectorySeparatorChar}",
-                        StringComparison.OrdinalIgnoreCase) &&
-                    !IgnoredSteamCommonSubfolders.Any(ignored =>
-                        fullExePath.Contains(ignored, StringComparison.OrdinalIgnoreCase));
+                        StringComparison.OrdinalIgnoreCase);
+                }
             }
             else if (!isVacExe)
             {
-                // Fallback when an elevated game denies OpenProcess query: match process name against known installed game folders.
                 foreach (var candidate in installedGames)
                 {
                     if (string.Equals(proc.ProcessName, candidate.FolderName, StringComparison.OrdinalIgnoreCase))
@@ -206,7 +222,7 @@ public sealed class WindowsGameProcessGuard : IGameProcessGuard
     private static string EnsureTrailingSeparator(string path) =>
         path.EndsWith(Path.DirectorySeparatorChar) ? path : path + Path.DirectorySeparatorChar;
 
-    private static string? TryGetProcessExecutablePath(int pid)
+    private static string? TryGetProcessExecutablePath(int pid, char[] buffer)
     {
         using var handle = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
         if (handle.IsInvalid)
@@ -214,7 +230,6 @@ public sealed class WindowsGameProcessGuard : IGameProcessGuard
             return null;
         }
 
-        var buffer = new char[1024];
         int size = buffer.Length;
         return NativeMethods.QueryFullProcessImageName(handle, 0, buffer, ref size) && size > 0
             ? new string(buffer, 0, size)
