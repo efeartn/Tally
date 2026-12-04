@@ -19,7 +19,12 @@ public sealed partial class GameItemViewModel : ObservableObject
         _isOwned = model.IsOwned;
         _headerImageAsset = model.HeaderImageAsset;
         _capsuleImageAsset = model.CapsuleImageAsset;
-        PlaytimeText = FormatPlaytime(model.PlaytimeMinutes);
+        PlaytimeText = FormatPlaytime(model.PlaytimeMinutes, model.LastPlayedUtc is not null);
+        PlaytimeTooltip = model.PlaytimeMinutes <= 0 && model.LastPlayedUtc is not null
+            ? "Steam has a LastPlayed date for this title, but playtime is not cached locally in localconfig.vdf."
+            : model.PlaytimeMinutes <= 0
+                ? "0 minutes recorded locally"
+                : $"{model.PlaytimeMinutes.ToString("N0", CultureInfo.InvariantCulture)} minutes ({PlaytimeText}) recorded locally";
         LastPlayedText = model.LastPlayedUtc is { } dt
             ? dt.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture)
             : "Never played";
@@ -31,6 +36,7 @@ public sealed partial class GameItemViewModel : ObservableObject
     public string? InstallPath { get; }
     public bool HasLocalSchema { get; }
     public string PlaytimeText { get; }
+    public string PlaytimeTooltip { get; }
     public string LastPlayedText { get; }
     public string AppIdBadge => AppId.ToString(CultureInfo.InvariantCulture);
 
@@ -55,10 +61,28 @@ public sealed partial class GameItemViewModel : ObservableObject
     private string? _headerImagePath;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IdleToggleMenuHeader))]
     private bool _isIdling;
 
     [ObservableProperty]
     private string _idleElapsedText = "00:00:00";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FavoriteGlyph))]
+    [NotifyPropertyChangedFor(nameof(FavoriteMenuHeader))]
+    private bool _isFavorite;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HideMenuHeader))]
+    private bool _isHidden;
+
+    [ObservableProperty]
+    private bool _isSelectedForIdle;
+
+    public string FavoriteGlyph => IsFavorite ? "★" : "☆";
+    public string FavoriteMenuHeader => IsFavorite ? "Unpin Favorite" : "Pin Favorite";
+    public string HideMenuHeader => IsHidden ? "Unhide App" : "Hide App";
+    public string IdleToggleMenuHeader => IsIdling ? "Stop Idling" : "Start Idling";
 
     public bool IsStandardGame =>
         string.IsNullOrWhiteSpace(AppType) ||
@@ -86,20 +110,43 @@ public sealed partial class GameItemViewModel : ObservableObject
         CapsuleImageAsset = updated.CapsuleImageAsset;
     }
 
-    private static string FormatPlaytime(int minutes)
+    public static string FormatPlaytime(int minutes, bool hasLastPlayed = false)
     {
         if (minutes <= 0)
         {
-            return "0h";
+            return hasLastPlayed ? "—" : "0h";
         }
         if (minutes < 60)
         {
             return $"{minutes}m";
         }
-        double hours = minutes / 60.0;
+        double hours = Math.Round(minutes / 60.0, 1, MidpointRounding.AwayFromZero);
         return hours >= 100
-            ? $"{hours:0}h"
-            : $"{hours:0.1}h";
+            ? string.Create(CultureInfo.InvariantCulture, $"{hours:0}h")
+            : string.Create(CultureInfo.InvariantCulture, $"{hours:0.0}h");
+    }
+}
+
+public sealed class IdlerPresetViewModel
+{
+    public IdlerPresetViewModel(string name, IReadOnlyList<uint> appIds, int autoStopMinutes = 0)
+    {
+        Name = name;
+        AppIds = appIds;
+        AutoStopMinutes = autoStopMinutes;
+    }
+
+    public string Name { get; }
+    public IReadOnlyList<uint> AppIds { get; }
+    public int AutoStopMinutes { get; }
+
+    public string Subtitle
+    {
+        get
+        {
+            string countPart = AppIds.Count == 1 ? "1 game" : $"{AppIds.Count} games";
+            return AutoStopMinutes > 0 ? $"{countPart} · {AutoStopMinutes}m" : countPart;
+        }
     }
 }
 

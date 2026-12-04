@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Threading;
+using Tally.App.Converters;
 using Tally.App.Platform.Windows;
+using Tally.App.Themes;
 using Tally.App.ViewModels;
 using Tally.App.Views;
 using Tally.Core.Abstractions;
@@ -41,6 +43,7 @@ public partial class App : Application
         var metadataCache = new LocalMetadataCache();
         var settingsStore = new AppSettingsStore();
         var updateApplier = new WindowsUpdateApplier();
+        var fileDialogService = new WindowsFileDialogService();
 
         _artworkCache = new LocalArtworkCacheService();
         _updateService = new GitHubUpdateService();
@@ -71,6 +74,14 @@ public partial class App : Application
                 {
                     Dispatcher.BeginInvoke(action);
                 }
+            },
+            fileDialogService,
+            preset => ThemeAccentManager.ApplyAccent(preset),
+            lowRam => BitmapImageCache.ApplyLowRamMode(lowRam),
+            () =>
+            {
+                BitmapImageCache.Headers.Clear();
+                BitmapImageCache.Icons.Clear();
             });
 
         _mainViewModel.TrayStatusChanged += (_, status) =>

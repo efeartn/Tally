@@ -133,6 +133,81 @@ public sealed class SteamLibraryScannerTests : IDisposable
         Assert.Equal("Terraria", loaded[105600].Name);
     }
 
+    [Fact]
+    public void Scan_SumsPlaytimeDisconnectedAndRespectsPlaytime2wks()
+    {
+        string steamDir = Path.Combine(_rootDir, "SteamOfflinePlaytime");
+        Directory.CreateDirectory(Path.Combine(steamDir, "userdata", "919289816", "config"));
+
+        File.WriteAllText(
+            Path.Combine(steamDir, "userdata", "919289816", "config", "localconfig.vdf"),
+            "\"UserLocalConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t\t\"Steam\"\n\t\t\t{\n\t\t\t\t\"apps\"\n\t\t\t\t{\n\t\t\t\t\t\"1167630\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"Playtime\"\t\"2805\"\n\t\t\t\t\t\t\"PlaytimeDisconnected\"\t\"300\"\n\t\t\t\t\t}\n\t\t\t\t\t\"603850\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"Playtime\"\t\"100\"\n\t\t\t\t\t\t\"PlaytimeDisconnected\"\t\"50\"\n\t\t\t\t\t\t\"Playtime2wks\"\t\"210\"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}");
+
+        var scanner = new SteamLibraryScanner();
+        var games = scanner.Scan(new SteamInstallation(steamDir, null, null, 919289816));
+
+        var teardown = Assert.Single(games, g => g.AppId == 1167630);
+        Assert.Equal(3105, teardown.PlaytimeMinutes);
+
+        var other = Assert.Single(games, g => g.AppId == 603850);
+        Assert.Equal(210, other.PlaytimeMinutes);
+    }
+
+    [Fact]
+    public void Scan_WhenActiveUserZero_UsesOnlyMostRecentLoginUserAndNeverMixesAccounts()
+    {
+        string steamDir = Path.Combine(_rootDir, "SteamMultiUser");
+        Directory.CreateDirectory(Path.Combine(steamDir, "config"));
+        Directory.CreateDirectory(Path.Combine(steamDir, "userdata", "1001", "config"));
+        Directory.CreateDirectory(Path.Combine(steamDir, "userdata", "2002", "config"));
+
+        ulong steamId64User1 = 76561197960265728UL + 1001UL;
+        ulong steamId64User2 = 76561197960265728UL + 2002UL;
+
+        File.WriteAllText(
+            Path.Combine(steamDir, "config", "loginusers.vdf"),
+            $"\"users\"\n{{\n\t\"{steamId64User1}\"\n\t{{\n\t\t\"AutoLogin\"\t\"0\"\n\t\t\"timestamp\"\t\"1700000000\"\n\t}}\n\t\"{steamId64User2}\"\n\t{{\n\t\t\"MostRecent\"\t\"1\"\n\t\t\"timestamp\"\t\"1790000000\"\n\t}}\n}}");
+
+        File.WriteAllText(
+            Path.Combine(steamDir, "userdata", "1001", "config", "localconfig.vdf"),
+            "\"UserLocalConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t\t\"Steam\"\n\t\t\t{\n\t\t\t\t\"apps\"\n\t\t\t\t{\n\t\t\t\t\t\"440\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"Playtime\"\t\"9999\"\n\t\t\t\t\t}\n\t\t\t\t\t\"730\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"Playtime\"\t\"5000\"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}");
+
+        File.WriteAllText(
+            Path.Combine(steamDir, "userdata", "2002", "config", "localconfig.vdf"),
+            "\"UserLocalConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t\t\"Steam\"\n\t\t\t{\n\t\t\t\t\"apps\"\n\t\t\t\t{\n\t\t\t\t\t\"440\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"Playtime\"\t\"120\"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}");
+
+        var scanner = new SteamLibraryScanner();
+        var games = scanner.Scan(new SteamInstallation(steamDir, null, null, ActiveUserId: 0));
+
+        var tf2 = Assert.Single(games);
+        Assert.Equal(440u, tf2.AppId);
+        Assert.Equal(120, tf2.PlaytimeMinutes);
+        Assert.DoesNotContain(games, g => g.AppId == 730);
+    }
+
+    [Fact]
+    public void Scan_WhenActiveUserZeroAndNoLoginUsers_PicksOnlyLatestModifiedConfig()
+    {
+        string steamDir = Path.Combine(_rootDir, "SteamFallbackUser");
+        string oldCfg = Path.Combine(steamDir, "userdata", "111", "config", "localconfig.vdf");
+        string newCfg = Path.Combine(steamDir, "userdata", "222", "config", "localconfig.vdf");
+        Directory.CreateDirectory(Path.GetDirectoryName(oldCfg)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(newCfg)!);
+
+        File.WriteAllText(oldCfg, "\"UserLocalConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t\t\"Steam\"\n\t\t\t{\n\t\t\t\t\"apps\"\n\t\t\t\t{\n\t\t\t\t\t\"440\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"Playtime\"\t\"8888\"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}");
+        File.WriteAllText(newCfg, "\"UserLocalConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t\t\"Steam\"\n\t\t\t{\n\t\t\t\t\"apps\"\n\t\t\t\t{\n\t\t\t\t\t\"620\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"Playtime\"\t\"45\"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}");
+
+        File.SetLastWriteTimeUtc(oldCfg, new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(newCfg, new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc));
+
+        var scanner = new SteamLibraryScanner();
+        var games = scanner.Scan(new SteamInstallation(steamDir, null, null, ActiveUserId: 0));
+
+        var portal2 = Assert.Single(games);
+        Assert.Equal(620u, portal2.AppId);
+        Assert.Equal(45, portal2.PlaytimeMinutes);
+    }
+
     private static void WriteMinimalSchema(string path, string appId, string gameName)
     {
         using var fs = File.Create(path);

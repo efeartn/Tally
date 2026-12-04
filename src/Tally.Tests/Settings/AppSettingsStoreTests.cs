@@ -35,6 +35,50 @@ public sealed class AppSettingsStoreTests : IDisposable
         var fallback = store.Load();
         Assert.True(fallback.AutoCheckUpdates);
         Assert.True(fallback.UseGridView);
+        Assert.Equal("Indigo", fallback.AccentPreset);
+        Assert.False(fallback.LowRamMode);
+    }
+
+    [Fact]
+    public void Load_MinimalLegacyJson_AndFullExtendedSettings_WorkSeamlessly()
+    {
+        string path = Path.Combine(_rootDir, "extended_settings.json");
+        var store = new AppSettingsStore(path);
+
+        // Legacy v0.2.x settings file without v0.3.0 properties
+        File.WriteAllText(path, "{\"autoCheckUpdates\":false,\"skippedUpdateTag\":\"v0.2.1\",\"useGridView\":false}");
+        var migrated = store.Load();
+        Assert.False(migrated.AutoCheckUpdates);
+        Assert.Equal("v0.2.1", migrated.SkippedUpdateTag);
+        Assert.False(migrated.UseGridView);
+        Assert.Equal("Indigo", migrated.AccentPreset);
+        Assert.False(migrated.LowRamMode);
+        Assert.Equal(CloseBehaviorKind.SmartTrayWhenIdling, migrated.CloseBehavior);
+
+        // Save full v0.3.0 settings
+        var full = new AppSettings(
+            AutoCheckUpdates: true,
+            SkippedUpdateTag: null,
+            UseGridView: false,
+            AccentPreset: "Emerald",
+            LowRamMode: true,
+            CloseBehavior: CloseBehaviorKind.AlwaysMinimizeToTray,
+            FavoriteAppIds: [440u, 620u],
+            HiddenAppIds: [228980u],
+            IdlerPresets: [new IdlerPreset("Card Farm", [730u, 440u], AutoStopMinutes: 120)]);
+
+        store.Save(full);
+        var loaded = store.Load();
+
+        Assert.Equal("Emerald", loaded.AccentPreset);
+        Assert.True(loaded.LowRamMode);
+        Assert.Equal(CloseBehaviorKind.AlwaysMinimizeToTray, loaded.CloseBehavior);
+        Assert.Equal([440u, 620u], loaded.FavoriteAppIds);
+        Assert.Equal([228980u], loaded.HiddenAppIds);
+        Assert.Single(loaded.IdlerPresets!);
+        Assert.Equal("Card Farm", loaded.IdlerPresets![0].Name);
+        Assert.Equal([730u, 440u], loaded.IdlerPresets![0].AppIds);
+        Assert.Equal(120, loaded.IdlerPresets![0].AutoStopMinutes);
     }
 
     public void Dispose()

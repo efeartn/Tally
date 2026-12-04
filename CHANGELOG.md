@@ -6,6 +6,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.3.0] - 2026-12-04
+
+Fixes playtime calculation & formatting accuracy, introduces an in-tab multi-select Idler App Picker with saved presets & custom auto-stop, adds Favorites/Hide curation, JSON Backup/Restore, Timed/Drip Achievement Unlocker, a compact Settings Drawer with live accent colors & Low-RAM Mode, and refines WPF performance across modest PCs.
+
+### Fixed
+- **Playtime Formatting Bug (~10× Incorrect Hours):** Fixed `{hours:0.1}h` custom numeric format strings in `GameItemViewModel.FormatPlaytime` and `MainViewModel.UpdateAssetSizeText` where `1` was treated as a literal character instead of one decimal place (`0.0` with `InvariantCulture`, e.g., `63.5h` instead of `641h`, `9.4h` instead of `91h`).
+- **Offline Playtime Totals (`SteamLibraryScanner`):** Sums `Playtime + PlaytimeDisconnected` (and respects `Playtime2wks`) from `localconfig.vdf` so offline session minutes are no longer missing.
+- **Multi-Account Playtime Isolation:** When Steam is closed (`ActiveUserId == 0`), resolves the single most recent local account via `config/loginusers.vdf` (`MostRecent` / `Timestamp` / `AutoLogin`)—or the single latest `localconfig.vdf` fallback—instead of merging other accounts' playtimes.
+- **Uncached Playtime Honesty:** Displays `—` with an explanatory tooltip instead of a misleading `0h` when Steam records a `LastPlayed` date without cached local playtime in `localconfig.vdf`.
+
+### Added
+- **Side-by-Side Idler App Picker, Presets & Custom Auto-Stop:** Browse, filter (`Games` / `Installed` / `Favorites` / `All`), search (`Ctrl+F`), and multi-select up to Steam's 32-app cap directly inside the **Idler** tab (`Start Selected (N)`), set custom auto-stop minutes (`0–1440`), and save/launch/delete 1-click **Saved Presets** (e.g., *Card Farm*).
+- **Favorites / Pin & Hide Apps:** Pin favorite games to the top of Library and Idler views with ★ buttons or right-click context menus, filter by `★ Favorites` or `Hidden`, hide clutter locally, and restore all with **Unhide All**.
+- **Achievement & Stat Backup / Restore (JSON):** Export any game's achievements and numeric stats to an indented local JSON snapshot (**Backup**), and **Restore** snapshots cleanly into pending review (enforcing AppID matching, protected items, and stat schema bounds before you click **Commit Changes**).
+- **Timed / Drip Achievement Unlocker:** Unlock `Pending`, `Filtered Locked`, or `All Locked` achievements gradually with configurable min/max randomized delays (`1–3600s`), optional queue shuffle, live countdown/progress banner with **Pause/Resume/Cancel**, and automatic pause if Steam disconnects or a game starts.
+- **Compact Settings Drawer (`⚙`):** Live switch between 5 frozen-brush accent presets (`Indigo`, `Emerald`, `Sky`, `Violet`, `Amber`), toggle **Low-RAM / Lite Mode** (shrinks LRU image cache to `64`/`96` entries at `220px`/`48px`, caps prefetch, and collapses secondary list/idler thumbnails), configure window close/tray behavior (`Smart`, `Always minimize`, `Always exit`), clear image memory & disk caches, and manage updates.
+
+### Improved
+- **Modern Minimal Dark UI & Low-Spec PC Optimization:** Segmented top navigation pill, deeper obsidian surface contrast, right-click dark context menus, `Linear` bitmap scaling on pre-decoded artwork, `VirtualizingPanel.CacheLength="1"` (`CacheLengthUnit="Page"`), `HasDropShadow="False"` tooltips/menus, and 120ms debounced search inputs.
+- **Test Coverage:** Expanded automated suite from 41 to 79 unit & integration tests, adding headless WPF XAML resource/layout instantiation across all 5 accent themes alongside playtime, backup/restore, drip unlocker, settings migration, and ViewModel feature tests.
+
+---
+
 ## [0.2.1] - 2026-12-02
 
 Fixes missing game cover artwork and achievement icons, expands in-place local Steam header resolution, and adds UI search, sorting, and interaction refinements.
@@ -54,6 +77,7 @@ Initial public open-source release of **Tally** (**GNU GPLv3**).
 - **Achievement & Stats Manager:** Search, filters, Reveal Hidden, Unlock All / Lock All / Reset Stats, dirty-state staging with Commit/Discard, numeric stat editor, and `Ctrl+K` quick switcher.
 - **Multi-Game Idler & Safety Guard:** Idle up to 32 apps concurrently with live elapsed timers, auto-stop timers, System Tray controls, running-game/VAC guard, and automated CI + GitHub Release pipeline.
 
+[0.3.0]: https://github.com/efeartn/Tally/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/efeartn/Tally/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/efeartn/Tally/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/efeartn/Tally/releases/tag/v0.1.0

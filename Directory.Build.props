@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version Condition="'$(Version)' == ''">0.2.1</Version>
+    <Version Condition="'$(Version)' == ''">0.3.0</Version>
     <Product>Tally</Product>
     <Company>Tally Contributors</Company>
     <Authors>Tally Contributors</Authors>

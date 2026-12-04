@@ -6,6 +6,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using Tally.App.Platform.Windows;
 using Tally.App.ViewModels;
+using Tally.Core.Settings;
 
 namespace Tally.App.Views;
 
@@ -37,11 +38,16 @@ public partial class MainWindow : Window
     {
         if (e.Key == Key.F && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
         {
-            if (!_viewModel.IsQuickSwitcherOpen && !_viewModel.IsUpdateModalOpen && !_viewModel.IsResetConfirmationOpen)
+            if (!_viewModel.IsQuickSwitcherOpen &&
+                !_viewModel.IsUpdateModalOpen &&
+                !_viewModel.IsResetConfirmationOpen &&
+                !_viewModel.IsDripModalOpen &&
+                !_viewModel.IsSettingsDrawerOpen)
             {
                 TextBox? target = _viewModel.ActiveSection switch
                 {
                     AppSection.Library => LibrarySearchBox,
+                    AppSection.Idler => IdlerPickerSearchBox,
                     AppSection.Achievements when _viewModel.ManagerSubTab == ManagerSubTabKind.Stats => StatsSearchBox,
                     AppSection.Achievements => AchievementSearchBox,
                     _ => null,
@@ -62,14 +68,24 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (!_allowRealClose && _viewModel.ActiveIdlerCount > 0)
+        if (!_allowRealClose)
         {
-            e.Cancel = true;
-            if (Application.Current is App tallyApp)
+            bool minimizeToTray = _viewModel.CloseBehavior switch
             {
-                tallyApp.MinimizeToTray(showNotification: true);
+                CloseBehaviorKind.AlwaysMinimizeToTray => true,
+                CloseBehaviorKind.SmartTrayWhenIdling => _viewModel.ActiveIdlerCount > 0,
+                _ => false,
+            };
+
+            if (minimizeToTray)
+            {
+                e.Cancel = true;
+                if (Application.Current is App tallyApp)
+                {
+                    tallyApp.MinimizeToTray(showNotification: true);
+                }
+                return;
             }
-            return;
         }
 
         base.OnClosing(e);
@@ -140,6 +156,22 @@ public partial class MainWindow : Window
         if (ReferenceEquals(e.OriginalSource, sender))
         {
             _viewModel.CancelResetStatsCommand.Execute(null);
+        }
+    }
+
+    private void OnDripBackdropMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, sender))
+        {
+            _viewModel.CloseDripModalCommand.Execute(null);
+        }
+    }
+
+    private void OnSettingsBackdropMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, sender))
+        {
+            _viewModel.CloseSettingsDrawerCommand.Execute(null);
         }
     }
 

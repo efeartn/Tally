@@ -311,12 +311,12 @@ public sealed class SteamLibraryScanner
         }
     }
 
-    private static IEnumerable<string> FindLocalConfigPaths(string steamInstallPath, uint activeUserId)
+    private static IReadOnlyList<string> FindLocalConfigPaths(string steamInstallPath, uint activeUserId)
     {
         string userDataDir = Path.Combine(steamInstallPath, "userdata");
         if (!Directory.Exists(userDataDir))
         {
-            yield break;
+            return [];
         }
 
         if (activeUserId > 0)
@@ -324,18 +324,104 @@ public sealed class SteamLibraryScanner
             string activePath = Path.Combine(userDataDir, activeUserId.ToString(CultureInfo.InvariantCulture), "config", "localconfig.vdf");
             if (File.Exists(activePath))
             {
-                yield return activePath;
-                yield break;
+                return [activePath];
             }
         }
 
+        // When Steam is closed (activeUserId == 0), resolve the single most-recent local account from
+        // config/loginusers.vdf instead of merging other Windows/Steam accounts' playtimes.
+        foreach (uint accountId in ResolveLoginUsersAccountIds(steamInstallPath))
+        {
+            string loginUserConfig = Path.Combine(userDataDir, accountId.ToString(CultureInfo.InvariantCulture), "config", "localconfig.vdf");
+            if (File.Exists(loginUserConfig))
+            {
+                return [loginUserConfig];
+            }
+        }
+
+        // Final fallback: pick only the single most recently modified localconfig.vdf.
+        string? latestConfig = null;
+        DateTime latestWriteUtc = DateTime.MinValue;
         foreach (string userDir in EnumerateDirectoriesSafe(userDataDir))
         {
             string candidate = Path.Combine(userDir, "config", "localconfig.vdf");
-            if (File.Exists(candidate))
+            if (!File.Exists(candidate))
             {
-                yield return candidate;
+                continue;
             }
+
+            try
+            {
+                DateTime writeUtc = File.GetLastWriteTimeUtc(candidate);
+                if (latestConfig is null ||
+                    writeUtc > latestWriteUtc ||
+                    (writeUtc == latestWriteUtc && string.Compare(candidate, latestConfig, StringComparison.OrdinalIgnoreCase) < 0))
+                {
+                    latestWriteUtc = writeUtc;
+                    latestConfig = candidate;
+                }
+            }
+            catch
+            {
+                latestConfig ??= candidate;
+            }
+        }
+
+        return latestConfig is not null ? [latestConfig] : [];
+    }
+
+    internal static IReadOnlyList<uint> ResolveLoginUsersAccountIds(string steamInstallPath)
+    {
+        const ulong SteamId64Base = 76561197960265728UL;
+        string loginUsersPath = Path.Combine(steamInstallPath, "config", "loginusers.vdf");
+        if (!File.Exists(loginUsersPath))
+        {
+            return [];
+        }
+
+        try
+        {
+            var root = TextVdfParser.ParseFile(loginUsersPath);
+            var usersNode = root.GetChild("users") ?? root.Children.FirstOrDefault(c => c.IsSection);
+            if (usersNode is null)
+            {
+                return [];
+            }
+
+            var candidates = new List<(uint AccountId, bool MostRecent, long Timestamp, bool AutoLogin)>();
+            foreach (var userNode in usersNode.Children)
+            {
+                if (!userNode.IsSection ||
+                    !ulong.TryParse(userNode.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong steamId64) ||
+                    steamId64 <= SteamId64Base)
+                {
+                    continue;
+                }
+
+                ulong diff = steamId64 - SteamId64Base;
+                if (diff > uint.MaxValue)
+                {
+                    continue;
+                }
+
+                bool mostRecent = string.Equals(userNode.GetChild("MostRecent")?.Value?.Trim(), "1", StringComparison.Ordinal);
+                bool autoLogin = string.Equals(userNode.GetChild("AutoLogin")?.Value?.Trim(), "1", StringComparison.Ordinal);
+                long.TryParse(userNode.GetChild("Timestamp")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long timestamp);
+
+                candidates.Add(((uint)diff, mostRecent, timestamp, autoLogin));
+            }
+
+            return candidates
+                .OrderByDescending(c => c.MostRecent)
+                .ThenByDescending(c => c.Timestamp)
+                .ThenByDescending(c => c.AutoLogin)
+                .ThenBy(c => c.AccountId)
+                .Select(c => c.AccountId)
+                .ToList();
+        }
+        catch
+        {
+            return [];
         }
     }
 
@@ -362,7 +448,13 @@ public sealed class SteamLibraryScanner
                 }
 
                 DateTimeOffset? lastPlayed = TryParseUnixTimestamp(appNode.GetChild("LastPlayed")?.Value);
-                int.TryParse(appNode.GetChild("Playtime")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int playtime);
+                int.TryParse(appNode.GetChild("Playtime")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int onlineMinutes);
+                int.TryParse(appNode.GetChild("PlaytimeDisconnected")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int offlineMinutes);
+                int.TryParse(appNode.GetChild("Playtime2wks")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int recentMinutes);
+
+                long combined = (long)Math.Max(0, onlineMinutes) + Math.Max(0, offlineMinutes);
+                int totalOnlineOffline = combined > int.MaxValue ? int.MaxValue : (int)combined;
+                int playtime = Math.Max(totalOnlineOffline, Math.Max(0, recentMinutes));
 
                 if (lastPlayed is null && playtime <= 0 && !games.ContainsKey(appId))
                 {

@@ -2,10 +2,28 @@ using System.Text.Json;
 
 namespace Tally.Core.Settings;
 
+public enum CloseBehaviorKind
+{
+    SmartTrayWhenIdling = 0,
+    AlwaysMinimizeToTray = 1,
+    AlwaysExit = 2,
+}
+
+public sealed record IdlerPreset(
+    string Name,
+    IReadOnlyList<uint> AppIds,
+    int AutoStopMinutes = 0);
+
 public sealed record AppSettings(
     bool AutoCheckUpdates = true,
     string? SkippedUpdateTag = null,
-    bool UseGridView = true);
+    bool UseGridView = true,
+    string AccentPreset = "Indigo",
+    bool LowRamMode = false,
+    CloseBehaviorKind CloseBehavior = CloseBehaviorKind.SmartTrayWhenIdling,
+    IReadOnlyList<uint>? FavoriteAppIds = null,
+    IReadOnlyList<uint>? HiddenAppIds = null,
+    IReadOnlyList<IdlerPreset>? IdlerPresets = null);
 
 /// <summary>
 /// Lightweight local JSON settings persisted under %LocalAppData%\Tally\settings.json.
@@ -39,7 +57,15 @@ public sealed class AppSettingsStore
         try
         {
             string json = File.ReadAllText(SettingsFilePath);
-            return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+            var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+            if (loaded is null)
+            {
+                return new AppSettings();
+            }
+
+            return string.IsNullOrWhiteSpace(loaded.AccentPreset)
+                ? loaded with { AccentPreset = "Indigo" }
+                : loaded;
         }
         catch
         {

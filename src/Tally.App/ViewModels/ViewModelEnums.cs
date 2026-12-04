@@ -10,8 +10,18 @@ public enum AppSection
 public enum LibraryFilterKind
 {
     Games,
+    Favorites,
     Installed,
     Idling,
+    All,
+    Hidden,
+}
+
+public enum IdlerPickerFilterKind
+{
+    Games,
+    Installed,
+    Favorites,
     All,
 }
 
@@ -34,4 +44,11 @@ public enum LibrarySortKind
     Default,
     Name,
     Playtime,
+}
+
+public enum DripTargetKind
+{
+    PendingUnlocks,
+    FilteredLocked,
+    AllLocked,
 }

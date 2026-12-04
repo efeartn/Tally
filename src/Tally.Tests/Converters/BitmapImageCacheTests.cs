@@ -77,6 +77,52 @@ public sealed class BitmapImageCacheTests : IDisposable
         Assert.Null(cache.GetOrLoad(corruptPath));
     }
 
+    [Fact]
+    public void Configure_TrimsOnShrink_AndResetsOnDecodeWidthChange()
+    {
+        var cache = new BitmapImageCache(maxEntries: 20, decodePixelWidth: 16);
+        var paths = new List<string>(20);
+
+        for (int i = 0; i < 20; i++)
+        {
+            string p = Path.Combine(_rootDir, $"cfg_{i}.png");
+            WriteSolidPng(p, width: 32, height: 16);
+            paths.Add(p);
+            Assert.NotNull(cache.GetOrLoad(p));
+        }
+        Assert.Equal(20, cache.Count);
+
+        // Shrinking maxEntries with same width trims down cleanly
+        cache.Configure(maxEntries: 16, decodePixelWidth: 16);
+        Assert.Equal(16, cache.MaxEntries);
+        Assert.Equal(16, cache.Count);
+
+        // Changing decode width clears old scaled bitmaps so images decode at new width
+        cache.Configure(maxEntries: 16, decodePixelWidth: 12);
+        Assert.Equal(12, cache.DecodePixelWidth);
+        Assert.Equal(0, cache.Count);
+
+        var redecoded = cache.GetOrLoad(paths[0]);
+        Assert.NotNull(redecoded);
+        Assert.Equal(12, redecoded!.PixelWidth);
+
+        try
+        {
+            BitmapImageCache.ApplyLowRamMode(true);
+            Assert.Equal(BitmapImageCache.LowRamHeaderMaxEntries, BitmapImageCache.Headers.MaxEntries);
+            Assert.Equal(BitmapImageCache.LowRamHeaderDecodeWidth, BitmapImageCache.Headers.DecodePixelWidth);
+            Assert.Equal(BitmapImageCache.LowRamIconMaxEntries, BitmapImageCache.Icons.MaxEntries);
+            Assert.Equal(BitmapImageCache.LowRamIconDecodeWidth, BitmapImageCache.Icons.DecodePixelWidth);
+        }
+        finally
+        {
+            BitmapImageCache.ApplyLowRamMode(false);
+        }
+
+        Assert.Equal(BitmapImageCache.StandardHeaderMaxEntries, BitmapImageCache.Headers.MaxEntries);
+        Assert.Equal(BitmapImageCache.StandardHeaderDecodeWidth, BitmapImageCache.Headers.DecodePixelWidth);
+    }
+
     private static void WriteSolidPng(string path, int width, int height)
     {
         byte[] pixels = new byte[width * height * 4];

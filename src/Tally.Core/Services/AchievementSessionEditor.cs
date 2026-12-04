@@ -273,4 +273,39 @@ public sealed class AchievementSessionEditor
         DiscardChanges();
         return committedSnapshot;
     }
+
+    /// <summary>
+    /// Applies a single achievement commit (used by gradual drip unlocking) without discarding
+    /// any unrelated pending achievement or stat edits staged in the editor.
+    /// </summary>
+    public AchievementState? ApplySingleAchievementCommit(string id, bool unlocked, DateTimeOffset committedAtUtc)
+    {
+        if (Snapshot is null)
+        {
+            throw new InvalidOperationException("No snapshot is currently loaded.");
+        }
+
+        if (!_originalAchievements.TryGetValue(id, out var orig))
+        {
+            return null;
+        }
+
+        var updated = orig with
+        {
+            IsAchieved = unlocked,
+            UnlockTimeUtc = unlocked ? committedAtUtc : null,
+        };
+
+        _originalAchievements[id] = updated;
+        _pendingAchievements.Remove(id);
+
+        var updatedAchievements = new List<AchievementState>(Snapshot.Achievements.Count);
+        foreach (var existing in Snapshot.Achievements)
+        {
+            updatedAchievements.Add(string.Equals(existing.Id, id, StringComparison.Ordinal) ? updated : existing);
+        }
+
+        Snapshot = Snapshot with { Achievements = updatedAchievements };
+        return updated;
+    }
 }

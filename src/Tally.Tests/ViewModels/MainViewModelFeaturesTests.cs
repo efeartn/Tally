@@ -1,0 +1,381 @@
+using Tally.App.ViewModels;
+using Tally.Core.Abstractions;
+using Tally.Core.Library;
+using Tally.Core.Models;
+using Tally.Core.Services;
+using Tally.Core.Settings;
+using Xunit;
+
+namespace Tally.Tests.ViewModels;
+
+public sealed class MainViewModelFeaturesTests : IDisposable
+{
+    private readonly string _rootDir;
+    private readonly string _steamDir;
+    private readonly string _settingsPath;
+
+    public MainViewModelFeaturesTests()
+    {
+        _rootDir = Path.Combine(Path.GetTempPath(), "TallyVmTests_" + Guid.NewGuid().ToString("N"));
+        _steamDir = Path.Combine(_rootDir, "Steam");
+        _settingsPath = Path.Combine(_rootDir, "settings.json");
+
+        Directory.CreateDirectory(Path.Combine(_steamDir, "steamapps"));
+        Directory.CreateDirectory(Path.Combine(_steamDir, "userdata", "919289816", "config"));
+        Directory.CreateDirectory(Path.Combine(_steamDir, "cache"));
+
+        WriteManifest(440, "Team Fortress 2", "Team Fortress 2");
+        WriteManifest(620, "Portal 2", "Portal 2");
+        WriteManifest(220, "Half-Life 2", "Half-Life 2");
+        WriteManifest(208650, "Batman: Arkham Knight", "Batman Arkham Knight");
+    }
+
+    private void WriteManifest(uint appId, string name, string installDir)
+    {
+        File.WriteAllText(
+            Path.Combine(_steamDir, "steamapps", $"appmanifest_{appId}.acf"),
+            $"\"AppState\"\n{{\n\t\"appid\"\t\"{appId}\"\n\t\"name\"\t\"{name}\"\n\t\"installdir\"\t\"{installDir}\"\n}}");
+    }
+
+    private (MainViewModel Vm, FakeWorkerSupervisor Supervisor, FakeFileDialogService Dialogs, IdlerCoordinator Idler) CreateViewModel()
+    {
+        var locator = new FakeSteamLocator(_steamDir);
+        var scanner = new SteamLibraryScanner();
+        var supervisor = new FakeWorkerSupervisor();
+        var idler = new IdlerCoordinator(supervisor);
+        var guard = new FakeProcessGuard();
+        var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "cache"));
+        var metaCache = new LocalMetadataCache(Path.Combine(_rootDir, "meta.json"));
+        var settingsStore = new AppSettingsStore(_settingsPath);
+        var dialogs = new FakeFileDialogService();
+
+        var vm = new MainViewModel(
+            locator,
+            scanner,
+            supervisor,
+            idler,
+            guard,
+            artwork,
+            metadataResolver: null,
+            metadataCache: metaCache,
+            settingsStore: settingsStore,
+            updateService: null,
+            updateApplier: null,
+            timeProvider: SystemTimeProvider.Instance,
+            dispatchToUi: action => action(),
+            fileDialogService: dialogs,
+            applyAccentCallback: null,
+            applyLowRamCallback: null,
+            clearImageMemoryCacheCallback: null,
+            searchDebounceMs: 0);
+
+        return (vm, supervisor, dialogs, idler);
+    }
+
+    [Fact]
+    public async Task FavoritesAndHide_PinSortFilterAndPersistCleanly()
+    {
+        var (vm, _, _, idler) = CreateViewModel();
+        try
+        {
+            vm.Initialize();
+            Assert.Equal(4, vm.FilteredGames.Count);
+
+            // Pin Half-Life 2 (220) to top & hide Batman (208650)
+            vm.ToggleFavoriteGameCommand.Execute(220u);
+            Assert.Equal(220u, vm.FilteredGames[0].AppId);
+            Assert.Equal(1, vm.FavoriteGamesCount);
+
+            vm.LibraryFilter = LibraryFilterKind.Favorites;
+            var favOnly = Assert.Single(vm.FilteredGames);
+            Assert.Equal(220u, favOnly.AppId);
+
+            vm.LibraryFilter = LibraryFilterKind.Games;
+            vm.ToggleHideGameCommand.Execute(208650u);
+            Assert.Equal(3, vm.FilteredGames.Count);
+            Assert.DoesNotContain(vm.FilteredGames, g => g.AppId == 208650u);
+            Assert.Equal(1, vm.HiddenGamesCount);
+
+            vm.LibraryFilter = LibraryFilterKind.Hidden;
+            var hiddenOnly = Assert.Single(vm.FilteredGames);
+            Assert.Equal(208650u, hiddenOnly.AppId);
+
+            vm.UnhideAllGamesCommand.Execute(null);
+            Assert.Equal(0, vm.HiddenGamesCount);
+            vm.LibraryFilter = LibraryFilterKind.Games;
+            Assert.Equal(4, vm.FilteredGames.Count);
+
+            // Verify Favorites & Unhidden state persisted across reload
+            var persisted = new AppSettingsStore(_settingsPath).Load();
+            Assert.Equal([220u], persisted.FavoriteAppIds);
+            Assert.Null(persisted.HiddenAppIds);
+        }
+        finally
+        {
+            vm.Dispose();
+            await idler.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task IdlerPickerPresetsAndCustomAutoStop_StartSaveAndRunSessionsCleanly()
+    {
+        var (vm, _, _, idler) = CreateViewModel();
+        try
+        {
+            vm.Initialize();
+            Assert.Equal(4, vm.FilteredIdlerPickerGames.Count);
+
+            // Custom auto-stop validation & apply
+            vm.CustomAutoStopMinutesText = "90";
+            vm.ApplyCustomAutoStopCommand.Execute(null);
+            Assert.Equal(90, vm.SelectedDefaultAutoStopMinutes);
+            Assert.True(vm.IsCustomAutoStopActive);
+
+            // Select two games in picker & start
+            var tf2 = vm.FilteredIdlerPickerGames.First(g => g.AppId == 440u);
+            var portal2 = vm.FilteredIdlerPickerGames.First(g => g.AppId == 620u);
+
+            vm.TogglePickerGameSelectionCommand.Execute(tf2);
+            vm.TogglePickerGameSelectionCommand.Execute(portal2);
+            Assert.Equal(2, vm.SelectedPickerCount);
+
+            await vm.StartSelectedIdlerGamesCommand.ExecuteAsync(null);
+            Assert.Equal(2, vm.ActiveIdlerCount);
+            Assert.Equal(0, vm.SelectedPickerCount);
+            Assert.Equal(30, vm.RemainingIdlerSlots);
+            Assert.Contains(vm.ActiveIdlerSessions, s => s.AppId == 440u && s.AutoStopAfter == TimeSpan.FromMinutes(90));
+
+            // Save preset from active sessions
+            vm.NewPresetNameText = "Co-op Pair";
+            vm.SaveIdlerPresetCommand.Execute(null);
+            var preset = Assert.Single(vm.SavedIdlerPresets);
+            Assert.Equal("Co-op Pair", preset.Name);
+            Assert.Equal(2, preset.AppIds.Count);
+
+            // Stop all, then replay preset in 1 click
+            await vm.StopAllIdlingCommand.ExecuteAsync(null);
+            Assert.Equal(0, vm.ActiveIdlerCount);
+
+            await vm.RunIdlerPresetCommand.ExecuteAsync(preset);
+            Assert.Equal(2, vm.ActiveIdlerCount);
+
+            vm.DeleteIdlerPresetCommand.Execute(preset);
+            Assert.Empty(vm.SavedIdlerPresets);
+        }
+        finally
+        {
+            vm.Dispose();
+            await idler.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task BackupExportImportAndDripUnlocker_WorkEndToEnd()
+    {
+        var (vm, supervisor, dialogs, idler) = CreateViewModel();
+        try
+        {
+            vm.Initialize();
+            await vm.OpenGameForManagementCommand.ExecuteAsync(440u);
+            Assert.True(vm.HasSelectedGame);
+            Assert.Equal(2, vm.TotalAchievementCount);
+
+            // Export JSON backup
+            string backupFile = Path.Combine(_rootDir, "tf2_backup.json");
+            dialogs.SavePath = backupFile;
+            await vm.ExportBackupCommand.ExecuteAsync(null);
+            Assert.True(File.Exists(backupFile));
+
+            // Create modified backup (unlock A_LOCKED, change KILLS stat 10 -> 42) and restore into pending review
+            var editedBackup = new GameStatsBackup(
+                SchemaVersion: 1,
+                AppId: 440u,
+                GameName: "Team Fortress 2",
+                ExportedAtUtc: DateTimeOffset.UtcNow,
+                Achievements: [new AchievementBackupEntry("A_LOCKED", true, null)],
+                Stats: [new StatBackupEntry("KILLS", StatKind.Integer, 42, null)]);
+            string restoreFile = Path.Combine(_rootDir, "restore.json");
+            await File.WriteAllTextAsync(restoreFile, AchievementBackupService.Serialize(editedBackup));
+
+            dialogs.OpenPath = restoreFile;
+            await vm.ImportBackupCommand.ExecuteAsync(null);
+            Assert.True(vm.HasPendingChanges);
+            Assert.True(vm.FilteredAchievements.First(a => a.Id == "A_LOCKED").IsAchieved);
+            Assert.Equal("42", vm.FilteredStats.First(s => s.Id == "KILLS").EditValueText);
+
+            // Discard edits & test Drip Unlocker validation + execution
+            vm.DiscardChangesCommand.Execute(null);
+            Assert.False(vm.HasPendingChanges);
+
+            vm.OpenDripModalCommand.Execute(null);
+            Assert.True(vm.IsDripModalOpen);
+            Assert.Equal(1, vm.AllLockedCountForDrip);
+
+            vm.DripMinDelaySecondsText = "20";
+            vm.DripMaxDelaySecondsText = "5";
+            await vm.StartDripUnlockCommand.ExecuteAsync(null);
+            Assert.NotNull(vm.DripModalErrorText);
+            Assert.True(vm.IsDripModalOpen);
+
+            vm.DripMinDelaySecondsText = "1";
+            vm.DripMaxDelaySecondsText = "1";
+            await vm.StartDripUnlockCommand.ExecuteAsync(null);
+
+            Assert.False(vm.IsDripModalOpen);
+            Assert.False(vm.IsDripUnlockRunning);
+            Assert.Equal(2, vm.UnlockedAchievementCount);
+            Assert.Contains(supervisor.CommittedPayloads, p => p.Achievements.Any(a => a.Id == "A_LOCKED" && a.Unlock));
+        }
+        finally
+        {
+            vm.Dispose();
+            await idler.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task SettingsDrawerPreferences_InvokeCallbacksAndPersistCleanly()
+    {
+        string? appliedAccent = null;
+        bool? appliedLowRam = null;
+
+        var locator = new FakeSteamLocator(_steamDir);
+        var supervisor = new FakeWorkerSupervisor();
+        var idler = new IdlerCoordinator(supervisor);
+        var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "cache"));
+        var vm = new MainViewModel(
+            locator,
+            new SteamLibraryScanner(),
+            supervisor,
+            idler,
+            new FakeProcessGuard(),
+            artwork,
+            settingsStore: new AppSettingsStore(_settingsPath),
+            dispatchToUi: action => action(),
+            applyAccentCallback: preset => appliedAccent = preset,
+            applyLowRamCallback: lowRam => appliedLowRam = lowRam,
+            searchDebounceMs: 0);
+
+        try
+        {
+            Assert.Equal("Indigo", appliedAccent);
+            Assert.False(appliedLowRam);
+
+            vm.SelectAccentPresetCommand.Execute("Violet");
+            vm.LowRamMode = true;
+            vm.SetCloseBehaviorCommand.Execute("AlwaysExit");
+
+            Assert.Equal("Violet", appliedAccent);
+            Assert.True(appliedLowRam);
+            Assert.Equal(CloseBehaviorKind.AlwaysExit, vm.CloseBehavior);
+
+            var persisted = new AppSettingsStore(_settingsPath).Load();
+            Assert.Equal("Violet", persisted.AccentPreset);
+            Assert.True(persisted.LowRamMode);
+            Assert.Equal(CloseBehaviorKind.AlwaysExit, persisted.CloseBehavior);
+        }
+        finally
+        {
+            vm.Dispose();
+            await idler.DisposeAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_rootDir))
+            {
+                Directory.Delete(_rootDir, recursive: true);
+            }
+        }
+        catch
+        {
+            // Ignore cleanup failure.
+        }
+    }
+
+    private sealed class FakeSteamLocator(string installPath) : ISteamLocator
+    {
+        public SteamInstallation? LocateInstallation() => new(installPath, null, null, 919289816);
+        public SteamClientStatus GetClientStatus() => new(true, true, 1234, 919289816, installPath);
+    }
+
+    private sealed class FakeProcessGuard : IGameProcessGuard
+    {
+        public RunningGameCheckResult CheckRunningGames(IReadOnlyList<SteamGame> knownGames, Func<int, bool> isOwnWorkerPid) =>
+            new([]);
+    }
+
+    private sealed class FakeFileDialogService : IFileDialogService
+    {
+        public string? SavePath { get; set; }
+        public string? OpenPath { get; set; }
+        public string? ShowSaveJsonDialog(string title, string defaultFileName, string? initialDirectory = null) => SavePath;
+        public string? ShowOpenJsonDialog(string title, string? initialDirectory = null) => OpenPath;
+    }
+
+    private sealed class FakeWorkerSupervisor : IWorkerSupervisor
+    {
+        private readonly HashSet<uint> _active = [];
+        public IReadOnlyCollection<uint> ActiveAppIds => _active;
+        public List<StatsCommitPayload> CommittedPayloads { get; } = [];
+#pragma warning disable CS0067
+        public event EventHandler<WorkerExitedEventArgs>? WorkerExited;
+#pragma warning restore CS0067
+
+        public Task<WorkerSessionInfo> EnsureWorkerAsync(uint appId, bool pinForIdling, CancellationToken ct = default)
+        {
+            _active.Add(appId);
+            return Task.FromResult(new WorkerSessionInfo(appId, 1000 + (int)appId, DateTimeOffset.UtcNow));
+        }
+
+        public Task ReleaseWorkerAsync(uint appId, bool releaseIdlingPin, bool releaseManagerPin, CancellationToken ct = default)
+        {
+            _active.Remove(appId);
+            return Task.CompletedTask;
+        }
+
+        public Task StopAllWorkersAsync(CancellationToken ct = default)
+        {
+            _active.Clear();
+            return Task.CompletedTask;
+        }
+
+        public Task<GameStatsSnapshot> LoadGameStatsAsync(uint appId, CancellationToken ct = default)
+        {
+            _active.Add(appId);
+            return Task.FromResult(new GameStatsSnapshot(
+                appId,
+                "Team Fortress 2",
+                "english",
+                true,
+                [
+                    new AchievementState("A_LOCKED", "First Win", "Win a match", false, null, null, false, false, null),
+                    new AchievementState("A_DONE", "Tutorial", "Complete setup", false, null, null, false, true, DateTimeOffset.UnixEpoch),
+                ],
+                [
+                    new StatState("KILLS", "Kills", StatKind.Integer, 0, 1000, 0, 0, false, false, 0, false, 10, null),
+                ]));
+        }
+
+        public Task<CommitStatsResult> CommitChangesAsync(uint appId, StatsCommitPayload payload, CancellationToken ct = default)
+        {
+            CommittedPayloads.Add(payload);
+            return Task.FromResult(new CommitStatsResult(true, null, payload.Achievements.Count, payload.IntStats.Count + payload.FloatStats.Count));
+        }
+
+        public Task<CommitStatsResult> ResetStatsAsync(uint appId, bool includeAchievements, CancellationToken ct = default) =>
+            Task.FromResult(new CommitStatsResult(true, null, 0, 0));
+
+        public bool IsWorkerPid(int processId) => false;
+
+        public ValueTask DisposeAsync()
+        {
+            _active.Clear();
+            return ValueTask.CompletedTask;
+        }
+    }
+}

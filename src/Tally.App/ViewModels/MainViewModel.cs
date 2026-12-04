@@ -1,9 +1,12 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Reflection;
+using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Tally.App.Themes;
 using Tally.Core.Abstractions;
 using Tally.Core.Library;
 using Tally.Core.Models;
@@ -28,11 +31,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly IUpdateApplier? _updateApplier;
     private readonly ITimeProvider _timeProvider;
     private readonly Action<Action> _dispatchToUi;
+    private readonly IFileDialogService? _fileDialogService;
+    private readonly Action<string>? _applyAccentCallback;
+    private readonly Action<bool>? _applyLowRamCallback;
+    private readonly Action? _clearImageMemoryCacheCallback;
+    private readonly int _searchDebounceMs;
     private readonly AchievementSessionEditor _sessionEditor = new();
 
     private readonly List<GameItemViewModel> _allGames = [];
     private readonly List<AchievementItemViewModel> _allAchievements = [];
     private readonly List<StatItemViewModel> _allStats = [];
+    private readonly HashSet<uint> _favoriteAppIds = [];
+    private readonly HashSet<uint> _hiddenAppIds = [];
 
     private AppSettings _settings;
     private Dictionary<uint, SteamAppMetadata> _knownMetadata = [];
@@ -42,6 +52,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _metadataCts;
     private CancellationTokenSource? _updateCheckCts;
     private CancellationTokenSource? _updateCts;
+    private CancellationTokenSource? _libraryDebounceCts;
+    private CancellationTokenSource? _achievementDebounceCts;
+    private CancellationTokenSource? _statsDebounceCts;
+    private CancellationTokenSource? _idlerPickerDebounceCts;
+    private CancellationTokenSource? _dripUnlockCts;
 
     private string? _steamInstallPath;
     private uint? _activeManagerAppId;
@@ -66,7 +81,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IUpdateService? updateService = null,
         IUpdateApplier? updateApplier = null,
         ITimeProvider? timeProvider = null,
-        Action<Action>? dispatchToUi = null)
+        Action<Action>? dispatchToUi = null,
+        IFileDialogService? fileDialogService = null,
+        Action<string>? applyAccentCallback = null,
+        Action<bool>? applyLowRamCallback = null,
+        Action? clearImageMemoryCacheCallback = null,
+        int searchDebounceMs = 120)
     {
         _steamLocator = steamLocator ?? throw new ArgumentNullException(nameof(steamLocator));
         _libraryScanner = libraryScanner ?? throw new ArgumentNullException(nameof(libraryScanner));
@@ -81,10 +101,50 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _updateApplier = updateApplier;
         _timeProvider = timeProvider ?? SystemTimeProvider.Instance;
         _dispatchToUi = dispatchToUi ?? (action => action());
+        _fileDialogService = fileDialogService;
+        _applyAccentCallback = applyAccentCallback;
+        _applyLowRamCallback = applyLowRamCallback;
+        _clearImageMemoryCacheCallback = clearImageMemoryCacheCallback;
+        _searchDebounceMs = Math.Max(0, searchDebounceMs);
 
         _settings = _settingsStore.Load();
         _useGridView = _settings.UseGridView;
         _autoCheckUpdates = _settings.AutoCheckUpdates;
+        _selectedAccentPreset = ThemeAccentManager.NormalizePreset(_settings.AccentPreset);
+        _lowRamMode = _settings.LowRamMode;
+        _closeBehavior = _settings.CloseBehavior;
+
+        if (_settings.FavoriteAppIds is not null)
+        {
+            foreach (uint appId in _settings.FavoriteAppIds)
+            {
+                if (appId > 0) _favoriteAppIds.Add(appId);
+            }
+        }
+
+        if (_settings.HiddenAppIds is not null)
+        {
+            foreach (uint appId in _settings.HiddenAppIds)
+            {
+                if (appId > 0) _hiddenAppIds.Add(appId);
+            }
+        }
+
+        if (_settings.IdlerPresets is not null)
+        {
+            foreach (var preset in _settings.IdlerPresets)
+            {
+                if (!string.IsNullOrWhiteSpace(preset.Name) && preset.AppIds is { Count: > 0 })
+                {
+                    SavedIdlerPresets.Add(new IdlerPresetViewModel(preset.Name.Trim(), preset.AppIds, Math.Max(0, preset.AutoStopMinutes)));
+                }
+            }
+        }
+        HasSavedPresets = SavedIdlerPresets.Count > 0;
+
+        _applyLowRamCallback?.Invoke(_lowRamMode);
+        _applyAccentCallback?.Invoke(_selectedAccentPreset);
+        UpdateFavoriteHiddenCounts();
 
         AppVersionText = ResolveAppVersionText();
         InstallModeBadge = _updateService?.CurrentInstallKind == TallyInstallKind.Setup ? "Setup" : "Portable";
@@ -93,9 +153,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public string AppVersionText { get; }
     public string InstallModeBadge { get; }
+    public IReadOnlyList<AccentPresetInfo> AccentPresets => ThemeAccentManager.Presets;
 
     public ObservableCollection<GameItemViewModel> FilteredGames { get; } = [];
     public ObservableCollection<GameRowGroup> FilteredGameRows { get; } = [];
+    public ObservableCollection<GameItemViewModel> FilteredIdlerPickerGames { get; } = [];
+    public ObservableCollection<IdlerPresetViewModel> SavedIdlerPresets { get; } = [];
     public ObservableCollection<AchievementItemViewModel> FilteredAchievements { get; } = [];
     public ObservableCollection<StatItemViewModel> FilteredStats { get; } = [];
     public ObservableCollection<IdlerSessionViewModel> ActiveIdlerSessions { get; } = [];
@@ -114,6 +177,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(CommitBlockedReason))]
     [NotifyCanExecuteChangedFor(nameof(CommitChangesCommand))]
     [NotifyCanExecuteChangedFor(nameof(RequestResetStatsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StartDripUnlockCommand))]
     private bool _isSteamConnected;
 
     [ObservableProperty]
@@ -123,6 +187,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(CommitBlockedReason))]
     [NotifyCanExecuteChangedFor(nameof(CommitChangesCommand))]
     [NotifyCanExecuteChangedFor(nameof(RequestResetStatsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StartDripUnlockCommand))]
     private bool _hasRunningGameWarning;
 
     [ObservableProperty]
@@ -135,6 +200,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string _librarySearchQuery = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsHiddenFilterActive))]
     private LibraryFilterKind _libraryFilter = LibraryFilterKind.Games;
 
     [ObservableProperty]
@@ -159,11 +225,30 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string _librarySummaryText = "Scanning Steam library...";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasHiddenGames))]
+    private int _hiddenGamesCount;
+
+    [ObservableProperty]
+    private int _favoriteGamesCount;
+
+    [ObservableProperty]
+    private bool _isHiddenFilterEmpty;
+
+    [ObservableProperty]
+    private string _libraryEmptyTitle = "No matching games found";
+
+    [ObservableProperty]
+    private string _libraryEmptySubtitle = "Adjust your search/filter or enter any Steam AppID in the top bar.";
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedGame))]
     [NotifyCanExecuteChangedFor(nameof(CommitChangesCommand))]
     [NotifyCanExecuteChangedFor(nameof(RequestResetStatsCommand))]
     [NotifyCanExecuteChangedFor(nameof(UnlockAllCommand))]
     [NotifyCanExecuteChangedFor(nameof(LockAllCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ExportBackupCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ImportBackupCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenDripModalCommand))]
     private uint _selectedGameAppId;
 
     [ObservableProperty]
@@ -180,6 +265,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(LockAllCommand))]
     [NotifyCanExecuteChangedFor(nameof(CommitChangesCommand))]
     [NotifyCanExecuteChangedFor(nameof(RequestResetStatsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ExportBackupCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ImportBackupCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenDripModalCommand))]
     private bool _isLoadingGame;
 
     [ObservableProperty]
@@ -248,14 +336,108 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IdlerCapacityText))]
+    [NotifyPropertyChangedFor(nameof(RemainingIdlerSlots))]
     [NotifyPropertyChangedFor(nameof(HasActiveIdlerSessions))]
+    [NotifyCanExecuteChangedFor(nameof(StartSelectedIdlerGamesCommand))]
     private int _activeIdlerCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCustomAutoStopActive))]
+    [NotifyPropertyChangedFor(nameof(ActiveDefaultAutoStopLabel))]
     private int _selectedDefaultAutoStopMinutes;
 
     [ObservableProperty]
+    private string _customAutoStopMinutesText = string.Empty;
+
+    [ObservableProperty]
     private string _idlerManualAppIdText = string.Empty;
+
+    [ObservableProperty]
+    private string _idlerPickerSearchQuery = string.Empty;
+
+    [ObservableProperty]
+    private IdlerPickerFilterKind _idlerPickerFilter = IdlerPickerFilterKind.Games;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedPickerGames))]
+    [NotifyPropertyChangedFor(nameof(StartSelectedButtonText))]
+    [NotifyCanExecuteChangedFor(nameof(StartSelectedIdlerGamesCommand))]
+    private int _selectedPickerCount;
+
+    [ObservableProperty]
+    private bool _hasFilteredIdlerPickerEmpty;
+
+    [ObservableProperty]
+    private string _newPresetNameText = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasSavedPresets;
+
+    // Drip Achievement Unlocker state
+    [ObservableProperty]
+    private bool _isDripModalOpen;
+
+    [ObservableProperty]
+    private DripTargetKind _dripTarget = DripTargetKind.AllLocked;
+
+    [ObservableProperty]
+    private string _dripMinDelaySecondsText = "15";
+
+    [ObservableProperty]
+    private string _dripMaxDelaySecondsText = "45";
+
+    [ObservableProperty]
+    private bool _dripShuffleOrder = true;
+
+    [ObservableProperty]
+    private string? _dripModalErrorText;
+
+    [ObservableProperty]
+    private int _pendingUnlockCountForDrip;
+
+    [ObservableProperty]
+    private int _filteredLockedCountForDrip;
+
+    [ObservableProperty]
+    private int _allLockedCountForDrip;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CommitChangesCommand))]
+    [NotifyCanExecuteChangedFor(nameof(UnlockAllCommand))]
+    [NotifyCanExecuteChangedFor(nameof(LockAllCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RequestResetStatsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ImportBackupCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenDripModalCommand))]
+    private bool _isDripUnlockRunning;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DripPauseButtonLabel))]
+    private bool _isDripUnlockPaused;
+
+    [ObservableProperty]
+    private int _dripCompletedCount;
+
+    [ObservableProperty]
+    private int _dripTotalCount;
+
+    [ObservableProperty]
+    private double _dripProgressPercent;
+
+    [ObservableProperty]
+    private string _dripStatusText = string.Empty;
+
+    // Compact Settings Drawer state
+    [ObservableProperty]
+    private bool _isSettingsDrawerOpen;
+
+    [ObservableProperty]
+    private string _selectedAccentPreset = ThemeAccentManager.DefaultPresetName;
+
+    [ObservableProperty]
+    private bool _lowRamMode;
+
+    [ObservableProperty]
+    private CloseBehaviorKind _closeBehavior = CloseBehaviorKind.SmartTrayWhenIdling;
 
     [ObservableProperty]
     private bool _isQuickSwitcherOpen;
@@ -308,11 +490,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public bool HasSelectedGame => SelectedGameAppId > 0;
     public bool HasActiveIdlerSessions => ActiveIdlerCount > 0;
+    public int RemainingIdlerSlots => Math.Max(0, IdlerCoordinator.MaxConcurrentSessions - ActiveIdlerCount);
+    public bool HasSelectedPickerGames => SelectedPickerCount > 0;
+    public string StartSelectedButtonText => SelectedPickerCount > 0 ? $"Start Selected ({SelectedPickerCount})" : "Start Selected";
+    public bool IsCustomAutoStopActive => SelectedDefaultAutoStopMinutes > 0 && SelectedDefaultAutoStopMinutes is not (30 or 60 or 120 or 240);
+    public string ActiveDefaultAutoStopLabel => SelectedDefaultAutoStopMinutes <= 0 ? "Off" : $"{SelectedDefaultAutoStopMinutes}m";
+    public bool HasHiddenGames => HiddenGamesCount > 0;
+    public bool IsHiddenFilterActive => LibraryFilter == LibraryFilterKind.Hidden;
+    public string DripPauseButtonLabel => IsDripUnlockPaused ? "Resume" : "Pause";
     public bool HasAvailableUpdate => AvailableUpdate is not null;
     public bool ShowManagerFooter => HasPendingChanges || IsCommitting || !string.IsNullOrWhiteSpace(StatusFeedbackText);
 
     public string UpdateAssetSizeText => AvailableUpdate is { AssetSizeBytes: > 0 } u
-        ? $"{u.AssetSizeBytes / (1024.0 * 1024.0):0.1} MB"
+        ? string.Create(CultureInfo.InvariantCulture, $"{u.AssetSizeBytes / (1024.0 * 1024.0):0.0} MB")
         : string.Empty;
 
     public string UpdateActionLabel => AvailableUpdate?.InstallKind == TallyInstallKind.Setup
@@ -585,6 +775,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             IsQuickSwitcherOpen = false;
             IsResetConfirmationOpen = false;
+            IsDripModalOpen = false;
+            IsSettingsDrawerOpen = false;
             IsUpdateModalOpen = true;
         }
     }
@@ -603,7 +795,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         _settings = _settings with { SkippedUpdateTag = AvailableUpdate.LatestTag };
-        _settingsStore.Save(_settings);
+        PersistSettings();
         IsUpdateModalOpen = false;
         AvailableUpdate = null;
         GlobalNoticeText = null;
@@ -724,6 +916,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ClearLibrarySearch() => LibrarySearchQuery = string.Empty;
 
     [RelayCommand]
+    private void ClearIdlerPickerSearch() => IdlerPickerSearchQuery = string.Empty;
+
+    [RelayCommand]
     private void ClearAchievementSearch()
     {
         AchievementSearchQuery = string.Empty;
@@ -743,11 +938,91 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ToggleAchievementItem(AchievementItemViewModel? item)
     {
-        if (item is null || !item.IsEditable)
+        if (item is null || !item.IsEditable || IsDripUnlockRunning)
         {
             return;
         }
         item.IsAchieved = !item.IsAchieved;
+    }
+
+    [RelayCommand]
+    private void ToggleFavoriteGame(uint appId)
+    {
+        if (appId == 0)
+        {
+            return;
+        }
+
+        bool isFav = _favoriteAppIds.Add(appId);
+        if (!isFav)
+        {
+            _favoriteAppIds.Remove(appId);
+        }
+
+        var vm = _allGames.FirstOrDefault(g => g.AppId == appId);
+        if (vm is not null)
+        {
+            vm.IsFavorite = isFav;
+        }
+
+        UpdateFavoriteHiddenCounts();
+        PersistSettings();
+        ApplyLibraryFilter();
+        ApplyIdlerPickerFilter();
+    }
+
+    [RelayCommand]
+    private void ToggleHideGame(uint appId)
+    {
+        if (appId == 0)
+        {
+            return;
+        }
+
+        bool isHidden = _hiddenAppIds.Add(appId);
+        if (!isHidden)
+        {
+            _hiddenAppIds.Remove(appId);
+        }
+
+        var vm = _allGames.FirstOrDefault(g => g.AppId == appId);
+        if (vm is not null)
+        {
+            vm.IsHidden = isHidden;
+            if (isHidden && vm.IsSelectedForIdle)
+            {
+                vm.IsSelectedForIdle = false;
+                UpdatePickerSelectionSummary();
+            }
+        }
+
+        UpdateLibrarySummaryText(hasSteamInstall: _steamInstallPath is not null);
+        UpdateFavoriteHiddenCounts();
+        PersistSettings();
+        ApplyLibraryFilter();
+        ApplyIdlerPickerFilter();
+    }
+
+    [RelayCommand]
+    private void UnhideAllGames()
+    {
+        if (_hiddenAppIds.Count == 0)
+        {
+            return;
+        }
+
+        _hiddenAppIds.Clear();
+        foreach (var game in _allGames)
+        {
+            game.IsHidden = false;
+        }
+
+        UpdateLibrarySummaryText(hasSteamInstall: _steamInstallPath is not null);
+        UpdateFavoriteHiddenCounts();
+        PersistSettings();
+        ApplyLibraryFilter();
+        ApplyIdlerPickerFilter();
+        GlobalNoticeText = "All hidden apps restored.";
     }
 
     [RelayCommand]
@@ -759,6 +1034,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void RefreshLibrary()
     {
+        var previouslySelected = _allGames
+            .Where(g => g.IsSelectedForIdle)
+            .Select(g => g.AppId)
+            .ToHashSet();
+
         var installation = _steamLocator.LocateInstallation();
         _steamInstallPath = installation?.InstallPath;
 
@@ -769,16 +1049,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _allGames.Clear();
         foreach (var game in discovered)
         {
+            bool isHidden = _hiddenAppIds.Contains(game.AppId);
+            bool isIdling = _idlerCoordinator.IsIdling(game.AppId);
             var vm = new GameItemViewModel(game)
             {
-                IsIdling = _idlerCoordinator.IsIdling(game.AppId),
+                IsIdling = isIdling,
+                IsFavorite = _favoriteAppIds.Contains(game.AppId),
+                IsHidden = isHidden,
+                IsSelectedForIdle = !isHidden && !isIdling && previouslySelected.Contains(game.AppId),
                 HeaderImagePath = _artworkCache.TryGetLocalHeaderPath(game.AppId, _steamInstallPath, game.HeaderImageAsset),
             };
             _allGames.Add(vm);
         }
 
         UpdateLibrarySummaryText(installation is not null);
+        UpdatePickerSelectionSummary();
         ApplyLibraryFilter();
+        ApplyIdlerPickerFilter();
         _ = ResolveLibraryMetadataAsync();
     }
 
@@ -842,9 +1129,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         }
                         else
                         {
+                            bool isHidden = _hiddenAppIds.Contains(model.AppId);
                             _allGames.Add(new GameItemViewModel(model)
                             {
                                 IsIdling = _idlerCoordinator.IsIdling(model.AppId),
+                                IsFavorite = _favoriteAppIds.Contains(model.AppId),
+                                IsHidden = isHidden,
                                 HeaderImagePath = _artworkCache.TryGetLocalHeaderPath(model.AppId, _steamInstallPath, model.HeaderImageAsset),
                             });
                         }
@@ -860,6 +1150,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
                     UpdateLibrarySummaryText(hasSteamInstall: _steamInstallPath is not null);
                     ApplyLibraryFilter();
+                    ApplyIdlerPickerFilter();
                     LoadMissingLibraryHeadersAsync();
                 });
             }
@@ -905,9 +1196,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        int standardGames = _allGames.Count(g => g.IsStandardGame && (g.IsInstalled || g.IsOwned));
-        int installedCount = _allGames.Count(g => g.IsInstalled);
+        int standardGames = _allGames.Count(g => !g.IsHidden && g.IsStandardGame && (g.IsInstalled || g.IsOwned));
+        int installedCount = _allGames.Count(g => !g.IsHidden && g.IsInstalled);
         LibrarySummaryText = $"{standardGames} games · {installedCount} installed";
+    }
+
+    private void UpdateFavoriteHiddenCounts()
+    {
+        FavoriteGamesCount = _favoriteAppIds.Count;
+        HiddenGamesCount = _hiddenAppIds.Count;
     }
 
     [RelayCommand]
@@ -933,6 +1230,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return false;
         }
 
+        CancelDripUnlockInternal();
         int sequence = ++_gameLoadSequence;
         _gameLoadCts?.Cancel();
         _gameLoadCts?.Dispose();
@@ -1033,16 +1331,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (sequence == _gameLoadSequence)
             {
                 IsLoadingGame = false;
-                UnlockAllCommand.NotifyCanExecuteChanged();
-                LockAllCommand.NotifyCanExecuteChanged();
-                CommitChangesCommand.NotifyCanExecuteChanged();
-                RequestResetStatsCommand.NotifyCanExecuteChanged();
+                NotifyManagerActionCommandsCanExecute();
             }
         }
     }
 
     private async Task ReleaseActiveManagerWorkerAsync()
     {
+        CancelDripUnlockInternal();
         _gameLoadCts?.Cancel();
         _iconLoadCts?.Cancel();
 
@@ -1072,8 +1368,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void NotifyManagerActionCommandsCanExecute()
+    {
+        UnlockAllCommand.NotifyCanExecuteChanged();
+        LockAllCommand.NotifyCanExecuteChanged();
+        CommitChangesCommand.NotifyCanExecuteChanged();
+        RequestResetStatsCommand.NotifyCanExecuteChanged();
+        ExportBackupCommand.NotifyCanExecuteChanged();
+        ImportBackupCommand.NotifyCanExecuteChanged();
+        OpenDripModalCommand.NotifyCanExecuteChanged();
+    }
+
     private bool CanBulkEditAchievements() =>
-        HasSelectedGame && _hasLoadedSnapshot && !IsLoadingGame && _allAchievements.Count > 0;
+        HasSelectedGame && _hasLoadedSnapshot && !IsLoadingGame && !IsDripUnlockRunning && _allAchievements.Count > 0;
 
     [RelayCommand(CanExecute = nameof(CanBulkEditAchievements))]
     private void UnlockAll()
@@ -1105,6 +1412,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         HasPendingChanges &&
         !IsCommitting &&
         !IsLoadingGame &&
+        !IsDripUnlockRunning &&
         !HasStatValidationErrors &&
         IsSteamConnected &&
         !HasRunningGameWarning &&
@@ -1186,7 +1494,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         StatusFeedbackText = "Pending edits discarded.";
     }
 
-    private bool CanResetStats() => SelectedGameAppId > 0 && _hasLoadedSnapshot && !IsLoadingGame && IsSteamConnected && !HasRunningGameWarning;
+    private bool CanResetStats() =>
+        SelectedGameAppId > 0 &&
+        _hasLoadedSnapshot &&
+        !IsLoadingGame &&
+        !IsDripUnlockRunning &&
+        IsSteamConnected &&
+        !HasRunningGameWarning;
 
     [RelayCommand(CanExecute = nameof(CanResetStats))]
     private void RequestResetStats()
@@ -1200,7 +1514,448 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ConfirmResetIncludeAchievements = false;
         IsQuickSwitcherOpen = false;
         IsUpdateModalOpen = false;
+        IsDripModalOpen = false;
+        IsSettingsDrawerOpen = false;
         IsResetConfirmationOpen = true;
+    }
+
+    // ==================== BACKUP EXPORT / RESTORE (JSON) ====================
+
+    private bool CanExportBackup() =>
+        HasSelectedGame && _hasLoadedSnapshot && !IsLoadingGame;
+
+    private bool CanImportBackup() =>
+        HasSelectedGame && _hasLoadedSnapshot && !IsLoadingGame && !IsDripUnlockRunning;
+
+    [RelayCommand(CanExecute = nameof(CanExportBackup))]
+    private async Task ExportBackupAsync()
+    {
+        if (_sessionEditor.Snapshot is not { } snapshot)
+        {
+            return;
+        }
+
+        if (_fileDialogService is null)
+        {
+            ErrorBannerText = "File dialogs are unavailable in this host.";
+            return;
+        }
+
+        string suggested = AchievementBackupService.BuildSuggestedFileName(
+            snapshot.AppId,
+            SelectedGameTitle,
+            _timeProvider.UtcNow);
+        string? filePath = _fileDialogService.ShowSaveJsonDialog(
+            "Export Achievements & Stats Backup",
+            suggested);
+
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return;
+        }
+
+        ErrorBannerText = null;
+        try
+        {
+            var backup = AchievementBackupService.CreateBackup(snapshot, _timeProvider.UtcNow);
+            string json = AchievementBackupService.Serialize(backup);
+            await File.WriteAllTextAsync(filePath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            StatusFeedbackText = $"Exported backup ({snapshot.Achievements.Count} achievements, {snapshot.Stats.Count} stats) to {Path.GetFileName(filePath)}.";
+        }
+        catch (Exception ex)
+        {
+            ErrorBannerText = $"Could not export backup: {ex.Message}";
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanImportBackup))]
+    private async Task ImportBackupAsync()
+    {
+        if (_sessionEditor.Snapshot is null)
+        {
+            return;
+        }
+
+        if (_fileDialogService is null)
+        {
+            ErrorBannerText = "File dialogs are unavailable in this host.";
+            return;
+        }
+
+        string? filePath = _fileDialogService.ShowOpenJsonDialog("Restore Achievements & Stats Backup");
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return;
+        }
+
+        ErrorBannerText = null;
+        try
+        {
+            string json = await File.ReadAllTextAsync(filePath, Encoding.UTF8);
+            var backup = AchievementBackupService.Deserialize(json);
+            var summary = AchievementBackupService.StageBackupIntoEditor(backup, _sessionEditor, requireMatchingAppId: true);
+
+            SyncAchievementRowsFromEditor();
+
+            var origStatsById = _sessionEditor.Snapshot.Stats.ToDictionary(s => s.Id, StringComparer.Ordinal);
+            foreach (var statVm in _allStats)
+            {
+                if (!origStatsById.TryGetValue(statVm.Id, out var origStat))
+                {
+                    continue;
+                }
+
+                if (origStat.Kind == StatKind.Integer &&
+                    _sessionEditor.PendingIntStats.TryGetValue(statVm.Id, out int pendingInt))
+                {
+                    statVm.ResetToOriginal();
+                    statVm.EditValueText = pendingInt.ToString(CultureInfo.InvariantCulture);
+                }
+                else if (origStat.Kind != StatKind.Integer &&
+                         _sessionEditor.PendingFloatStats.TryGetValue(statVm.Id, out float pendingFloat))
+                {
+                    statVm.ResetToOriginal();
+                    statVm.EditValueText = pendingFloat.ToString("G9", CultureInfo.InvariantCulture);
+                }
+                else
+                {
+                    statVm.ResetToOriginal();
+                }
+            }
+
+            UpdateStatValidationFlag();
+            UpdatePendingStateSummary();
+
+            if (summary.StagedAchievements == 0 && summary.StagedStats == 0)
+            {
+                StatusFeedbackText = summary.SkippedProtectedOrInvalid > 0
+                    ? $"Backup matched current Steam state ({summary.SkippedProtectedOrInvalid} protected/invalid skipped)."
+                    : "Backup already matches current staged values.";
+            }
+            else
+            {
+                string extra = summary.SkippedProtectedOrInvalid > 0
+                    ? $" ({summary.SkippedProtectedOrInvalid} protected/invalid skipped)"
+                    : string.Empty;
+                StatusFeedbackText = $"Restored {summary.StagedAchievements} achievement(s) and {summary.StagedStats} stat(s) into pending review{extra}.";
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorBannerText = $"Could not restore backup: {ex.Message}";
+        }
+    }
+
+    // ==================== TIMED / DRIP ACHIEVEMENT UNLOCKER ====================
+
+    private bool CanOpenDripModal() => CanBulkEditAchievements();
+
+    [RelayCommand(CanExecute = nameof(CanOpenDripModal))]
+    private void OpenDripModal()
+    {
+        if (!CanBulkEditAchievements())
+        {
+            return;
+        }
+
+        PendingUnlockCountForDrip = _allAchievements.Count(a =>
+            a.IsEditable &&
+            !a.OriginalIsAchieved &&
+            _sessionEditor.PendingAchievements.TryGetValue(a.Id, out bool p) &&
+            p);
+        FilteredLockedCountForDrip = FilteredAchievements.Count(a => a.IsEditable && !a.OriginalIsAchieved);
+        AllLockedCountForDrip = _allAchievements.Count(a => a.IsEditable && !a.OriginalIsAchieved);
+
+        if (PendingUnlockCountForDrip > 0)
+        {
+            DripTarget = DripTargetKind.PendingUnlocks;
+        }
+        else if (FilteredLockedCountForDrip > 0 && FilteredLockedCountForDrip < AllLockedCountForDrip)
+        {
+            DripTarget = DripTargetKind.FilteredLocked;
+        }
+        else
+        {
+            DripTarget = DripTargetKind.AllLocked;
+        }
+
+        DripModalErrorText = null;
+        IsQuickSwitcherOpen = false;
+        IsUpdateModalOpen = false;
+        IsResetConfirmationOpen = false;
+        IsSettingsDrawerOpen = false;
+        IsDripModalOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseDripModal() => IsDripModalOpen = false;
+
+    [RelayCommand]
+    private async Task StartDripUnlockAsync()
+    {
+        DripModalErrorText = null;
+
+        if (!HasSelectedGame || !_hasLoadedSnapshot || IsDripUnlockRunning)
+        {
+            return;
+        }
+
+        if (!int.TryParse(DripMinDelaySecondsText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int minSec) ||
+            !int.TryParse(DripMaxDelaySecondsText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int maxSec))
+        {
+            DripModalErrorText = "Enter whole numbers of seconds (1 to 3600).";
+            return;
+        }
+
+        var config = new DripUnlockConfig(minSec, maxSec, DripShuffleOrder);
+        try
+        {
+            DripUnlockPlanner.ValidateConfig(config);
+        }
+        catch (Exception ex)
+        {
+            DripModalErrorText = ex.Message;
+            return;
+        }
+
+        PollEnvironmentSync(includeProcessScan: true);
+        if (!IsSteamConnected || HasRunningGameWarning)
+        {
+            DripModalErrorText = CommitBlockedReason ?? "Steam must be online with no game running.";
+            return;
+        }
+
+        IEnumerable<string> rawIds = DripTarget switch
+        {
+            DripTargetKind.PendingUnlocks => _allAchievements
+                .Where(a => a.IsEditable && !a.OriginalIsAchieved && _sessionEditor.PendingAchievements.TryGetValue(a.Id, out bool p) && p)
+                .Select(a => a.Id),
+            DripTargetKind.FilteredLocked => FilteredAchievements
+                .Where(a => a.IsEditable && !a.OriginalIsAchieved)
+                .Select(a => a.Id),
+            _ => _allAchievements
+                .Where(a => a.IsEditable && !a.OriginalIsAchieved)
+                .Select(a => a.Id),
+        };
+
+        var queue = DripUnlockPlanner.BuildQueue(rawIds, DripShuffleOrder);
+        if (queue.Count == 0)
+        {
+            DripModalErrorText = "No editable locked achievements matched the chosen target.";
+            return;
+        }
+
+        uint targetAppId = SelectedGameAppId;
+        CancelDripUnlockInternal();
+        _dripUnlockCts = new CancellationTokenSource();
+        var ct = _dripUnlockCts.Token;
+
+        IsDripModalOpen = false;
+        IsDripUnlockRunning = true;
+        IsDripUnlockPaused = false;
+        DripCompletedCount = 0;
+        DripTotalCount = queue.Count;
+        DripProgressPercent = 0;
+        DripStatusText = $"Starting drip unlock for {queue.Count} achievement(s)...";
+        ErrorBannerText = null;
+        NotifyManagerActionCommandsCanExecute();
+
+        await RunDripUnlockLoopAsync(targetAppId, queue, config, ct);
+    }
+
+    [RelayCommand]
+    private void TogglePauseDripUnlock()
+    {
+        if (IsDripUnlockRunning)
+        {
+            IsDripUnlockPaused = !IsDripUnlockPaused;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelDripUnlock() => CancelDripUnlockInternal();
+
+    private void CancelDripUnlockInternal()
+    {
+        _dripUnlockCts?.Cancel();
+        _dripUnlockCts?.Dispose();
+        _dripUnlockCts = null;
+    }
+
+    private async Task RunDripUnlockLoopAsync(
+        uint appId,
+        IReadOnlyList<string> queue,
+        DripUnlockConfig config,
+        CancellationToken ct)
+    {
+        int total = queue.Count;
+        int completed = 0;
+
+        try
+        {
+            for (int i = 0; i < total; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                string achId = queue[i];
+                string achTitle = _allAchievements.FirstOrDefault(a => a.Id == achId)?.DisplayTitle ?? achId;
+                int waitSeconds = i == 0
+                    ? Math.Min(2, config.MinDelaySeconds)
+                    : DripUnlockPlanner.NextDelaySeconds(config);
+
+                int remaining = waitSeconds;
+                while (remaining > 0)
+                {
+                    ct.ThrowIfCancellationRequested();
+
+                    if (IsDripUnlockPaused)
+                    {
+                        _dispatchToUi(() =>
+                        {
+                            if (!ct.IsCancellationRequested)
+                            {
+                                DripStatusText = $"Paused before '{achTitle}' ({completed}/{total})";
+                            }
+                        });
+                        await Task.Delay(250, ct).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    int snapshotRemaining = remaining;
+                    _dispatchToUi(() =>
+                    {
+                        if (!ct.IsCancellationRequested)
+                        {
+                            DripStatusText = $"Next: '{achTitle}' in {snapshotRemaining}s ({completed}/{total})";
+                        }
+                    });
+
+                    await Task.Delay(1000, ct).ConfigureAwait(false);
+                    if (!IsDripUnlockPaused)
+                    {
+                        remaining--;
+                    }
+                }
+
+                while (IsDripUnlockPaused)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    await Task.Delay(250, ct).ConfigureAwait(false);
+                }
+
+                bool safeToCommit = false;
+                string? safetyReason = null;
+                var safetyReady = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _dispatchToUi(() =>
+                {
+                    try
+                    {
+                        PollEnvironmentSync(includeProcessScan: true);
+                        safeToCommit = IsSteamConnected && !HasRunningGameWarning;
+                        safetyReason = CommitBlockedReason;
+                        safetyReady.TrySetResult(true);
+                    }
+                    catch (Exception ex)
+                    {
+                        safetyReady.TrySetException(ex);
+                    }
+                });
+                await safetyReady.Task.WaitAsync(ct).ConfigureAwait(false);
+
+                if (!safeToCommit)
+                {
+                    _dispatchToUi(() =>
+                    {
+                        IsDripUnlockPaused = true;
+                        DripStatusText = $"Paused — {safetyReason ?? "Steam offline or game running."}";
+                    });
+                    i--;
+                    continue;
+                }
+
+                _dispatchToUi(() =>
+                {
+                    if (!ct.IsCancellationRequested)
+                    {
+                        DripStatusText = $"Committing '{achTitle}' ({completed + 1}/{total})...";
+                    }
+                });
+
+                var payload = new StatsCommitPayload([new AchievementMutation(achId, true)], [], []);
+                var result = await _workerSupervisor.CommitChangesAsync(appId, payload, ct).ConfigureAwait(false);
+                if (!result.Success)
+                {
+                    _dispatchToUi(() =>
+                    {
+                        ErrorBannerText = result.ErrorMessage ?? $"Steam rejected commit for '{achTitle}'.";
+                        StatusFeedbackText = $"Drip unlock stopped at {completed}/{total} achievement(s).";
+                    });
+                    return;
+                }
+
+                DateTimeOffset committedAt = _timeProvider.UtcNow;
+                completed++;
+                int capturedCompleted = completed;
+
+                _dispatchToUi(() =>
+                {
+                    if (ct.IsCancellationRequested || _disposed || SelectedGameAppId != appId)
+                    {
+                        return;
+                    }
+
+                    _sessionEditor.ApplySingleAchievementCommit(achId, true, committedAt);
+                    var vm = _allAchievements.FirstOrDefault(a => a.Id == achId);
+                    vm?.SyncFromEditor(true, isDirty: false, committedAt, updateOriginal: true);
+                    DripCompletedCount = capturedCompleted;
+                    DripProgressPercent = total > 0 ? Math.Round(capturedCompleted * 100.0 / total, 1) : 100;
+                    UpdateAchievementSummary();
+                    UpdatePendingStateSummary();
+                    ApplyAchievementFilter();
+                });
+            }
+
+            _dispatchToUi(() =>
+            {
+                if (!ct.IsCancellationRequested && !_disposed && SelectedGameAppId == appId)
+                {
+                    StatusFeedbackText = $"Drip unlock finished ({completed}/{total} achievement(s) unlocked).";
+                }
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            _dispatchToUi(() =>
+            {
+                if (!_disposed && SelectedGameAppId == appId && completed > 0)
+                {
+                    StatusFeedbackText = $"Drip unlock canceled ({completed}/{total} unlocked).";
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _dispatchToUi(() =>
+            {
+                if (!_disposed)
+                {
+                    ErrorBannerText = $"Drip unlock error: {ex.Message}";
+                }
+            });
+        }
+        finally
+        {
+            _dispatchToUi(() =>
+            {
+                if (!_disposed)
+                {
+                    IsDripUnlockRunning = false;
+                    IsDripUnlockPaused = false;
+                    DripStatusText = string.Empty;
+                    NotifyManagerActionCommandsCanExecute();
+                }
+            });
+        }
     }
 
     [RelayCommand]
@@ -1308,16 +2063,284 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void ApplyCustomAutoStop()
+    {
+        string trimmed = CustomAutoStopMinutesText.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            SelectedDefaultAutoStopMinutes = 0;
+            return;
+        }
+
+        if (!int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int mins) || mins < 0 || mins > 1440)
+        {
+            ErrorBannerText = "Enter an auto-stop duration between 0 and 1440 minutes (24h).";
+            return;
+        }
+
+        ErrorBannerText = null;
+        SelectedDefaultAutoStopMinutes = mins;
+    }
+
+    [RelayCommand]
+    private void TogglePickerGameSelection(GameItemViewModel? game)
+    {
+        if (game is null || game.IsIdling || game.IsHidden)
+        {
+            return;
+        }
+
+        if (game.IsSelectedForIdle)
+        {
+            game.IsSelectedForIdle = false;
+            UpdatePickerSelectionSummary();
+            return;
+        }
+
+        if (SelectedPickerCount >= RemainingIdlerSlots)
+        {
+            GlobalNoticeText = RemainingIdlerSlots <= 0
+                ? $"Steam 32-game concurrent limit reached ({IdlerCapacityText}). Stop an active session first."
+                : $"Only {RemainingIdlerSlots} more slot(s) available (Steam 32-game cap).";
+            return;
+        }
+
+        game.IsSelectedForIdle = true;
+        UpdatePickerSelectionSummary();
+    }
+
+    [RelayCommand]
+    private void ClearIdlerPickerSelection()
+    {
+        foreach (var game in _allGames)
+        {
+            game.IsSelectedForIdle = false;
+        }
+        UpdatePickerSelectionSummary();
+    }
+
+    private bool CanStartSelectedIdlerGames() => SelectedPickerCount > 0 && RemainingIdlerSlots > 0;
+
+    [RelayCommand(CanExecute = nameof(CanStartSelectedIdlerGames))]
+    private async Task StartSelectedIdlerGamesAsync()
+    {
+        var selected = _allGames
+            .Where(g => g.IsSelectedForIdle && !g.IsIdling && !g.IsHidden)
+            .ToList();
+
+        if (selected.Count == 0)
+        {
+            UpdatePickerSelectionSummary();
+            return;
+        }
+
+        ErrorBannerText = null;
+        TimeSpan? autoStop = SelectedDefaultAutoStopMinutes > 0
+            ? TimeSpan.FromMinutes(SelectedDefaultAutoStopMinutes)
+            : null;
+
+        int started = 0;
+        foreach (var game in selected)
+        {
+            if (_idlerCoordinator.ActiveCount >= IdlerCoordinator.MaxConcurrentSessions)
+            {
+                GlobalNoticeText = $"Started {started} game(s); reached Steam's 32-game limit.";
+                break;
+            }
+
+            try
+            {
+                await _idlerCoordinator.StartIdlingAsync(game.AppId, game.Name, autoStop);
+                game.IsSelectedForIdle = false;
+                started++;
+            }
+            catch (Exception ex)
+            {
+                ErrorBannerText = $"Failed to idle {game.Name}: {ex.Message}";
+                break;
+            }
+        }
+
+        UpdatePickerSelectionSummary();
+    }
+
+    [RelayCommand]
+    private void SaveIdlerPreset()
+    {
+        string name = NewPresetNameText.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            ErrorBannerText = "Enter a preset name (for example: Card Farm).";
+            return;
+        }
+
+        if (name.Length > 32)
+        {
+            name = name[..32].Trim();
+        }
+
+        IReadOnlyList<uint> appIds = ActiveIdlerSessions.Count > 0
+            ? ActiveIdlerSessions.Select(s => s.AppId).Distinct().ToList()
+            : _allGames.Where(g => g.IsSelectedForIdle && !g.IsHidden).Select(g => g.AppId).Distinct().ToList();
+
+        if (appIds.Count == 0)
+        {
+            ErrorBannerText = "Select games in the picker or start idling sessions first to save a preset.";
+            return;
+        }
+
+        ErrorBannerText = null;
+        for (int i = SavedIdlerPresets.Count - 1; i >= 0; i--)
+        {
+            if (string.Equals(SavedIdlerPresets[i].Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                SavedIdlerPresets.RemoveAt(i);
+            }
+        }
+
+        SavedIdlerPresets.Add(new IdlerPresetViewModel(name, appIds, SelectedDefaultAutoStopMinutes));
+        HasSavedPresets = SavedIdlerPresets.Count > 0;
+        NewPresetNameText = string.Empty;
+        PersistSettings();
+        GlobalNoticeText = $"Saved preset '{name}' ({appIds.Count} game(s)).";
+    }
+
+    [RelayCommand]
+    private async Task RunIdlerPresetAsync(IdlerPresetViewModel? preset)
+    {
+        if (preset is null || preset.AppIds.Count == 0)
+        {
+            return;
+        }
+
+        ErrorBannerText = null;
+        int minutes = preset.AutoStopMinutes > 0 ? preset.AutoStopMinutes : SelectedDefaultAutoStopMinutes;
+        TimeSpan? autoStop = minutes > 0 ? TimeSpan.FromMinutes(minutes) : null;
+
+        int started = 0;
+        foreach (uint appId in preset.AppIds)
+        {
+            if (_idlerCoordinator.IsIdling(appId))
+            {
+                continue;
+            }
+
+            if (_idlerCoordinator.ActiveCount >= IdlerCoordinator.MaxConcurrentSessions)
+            {
+                GlobalNoticeText = $"Preset '{preset.Name}': started {started}, hit Steam's 32-game limit.";
+                break;
+            }
+
+            string gameName = _allGames.FirstOrDefault(g => g.AppId == appId)?.Name
+                ?? (_knownMetadata.TryGetValue(appId, out var meta) && !string.IsNullOrWhiteSpace(meta.Name)
+                    ? meta.Name!
+                    : $"App {appId}");
+
+            try
+            {
+                await _idlerCoordinator.StartIdlingAsync(appId, gameName, autoStop);
+                started++;
+            }
+            catch (Exception ex)
+            {
+                ErrorBannerText = $"Preset '{preset.Name}' error on {gameName}: {ex.Message}";
+                return;
+            }
+        }
+
+        if (started > 0)
+        {
+            GlobalNoticeText = $"Started preset '{preset.Name}' ({started} new session(s)).";
+        }
+        else
+        {
+            GlobalNoticeText = $"All games in preset '{preset.Name}' are already idling.";
+        }
+    }
+
+    [RelayCommand]
+    private void DeleteIdlerPreset(IdlerPresetViewModel? preset)
+    {
+        if (preset is null)
+        {
+            return;
+        }
+
+        if (SavedIdlerPresets.Remove(preset))
+        {
+            HasSavedPresets = SavedIdlerPresets.Count > 0;
+            PersistSettings();
+        }
+    }
+
+    // ==================== COMPACT SETTINGS DRAWER ====================
+
+    [RelayCommand]
+    private void OpenSettingsDrawer()
+    {
+        IsQuickSwitcherOpen = false;
+        IsResetConfirmationOpen = false;
+        IsUpdateModalOpen = false;
+        IsDripModalOpen = false;
+        IsSettingsDrawerOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseSettingsDrawer() => IsSettingsDrawerOpen = false;
+
+    [RelayCommand]
+    private void SelectAccentPreset(string? presetName)
+    {
+        SelectedAccentPreset = ThemeAccentManager.NormalizePreset(presetName);
+    }
+
+    [RelayCommand]
+    private void SetCloseBehavior(string? behaviorName)
+    {
+        if (Enum.TryParse<CloseBehaviorKind>(behaviorName, ignoreCase: true, out var kind))
+        {
+            CloseBehavior = kind;
+        }
+    }
+
+    [RelayCommand]
+    private void ClearImageCache()
+    {
+        _clearImageMemoryCacheCallback?.Invoke();
+
+        foreach (string sub in new[] { "headers", "icons" })
+        {
+            string dir = Path.Combine(_artworkCache.CacheDirectory, sub);
+            if (!Directory.Exists(dir))
+            {
+                continue;
+            }
+
+            try
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+            catch
+            {
+                // Ignore locked files and still clear everything else.
+            }
+        }
+
+        GlobalNoticeText = "Image memory & thumbnail cache cleared.";
+    }
+
+    [RelayCommand]
     private void MinimizeToTray() => MinimizeToTrayRequested?.Invoke(this, EventArgs.Empty);
 
     [RelayCommand]
     private void OpenQuickSwitcher()
     {
-        if (IsResetConfirmationOpen || IsUpdateModalOpen)
+        if (IsResetConfirmationOpen || IsUpdateModalOpen || IsDripModalOpen)
         {
             return;
         }
 
+        IsSettingsDrawerOpen = false;
         QuickSwitcherQuery = string.Empty;
         UpdateQuickSwitcherResults();
         IsQuickSwitcherOpen = true;
@@ -1341,9 +2364,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (IsDripModalOpen)
+        {
+            IsDripModalOpen = false;
+            return;
+        }
+
         if (IsQuickSwitcherOpen)
         {
             IsQuickSwitcherOpen = false;
+            return;
+        }
+
+        if (IsSettingsDrawerOpen)
+        {
+            IsSettingsDrawerOpen = false;
         }
     }
 
@@ -1405,25 +2440,98 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    partial void OnUseGridViewChanged(bool value)
+    partial void OnUseGridViewChanged(bool value) => PersistSettings();
+    partial void OnAutoCheckUpdatesChanged(bool value) => PersistSettings();
+
+    partial void OnSelectedAccentPresetChanged(string value)
     {
-        _settings = _settings with { UseGridView = value };
+        _applyAccentCallback?.Invoke(value);
+        PersistSettings();
+    }
+
+    partial void OnLowRamModeChanged(bool value)
+    {
+        _applyLowRamCallback?.Invoke(value);
+        PersistSettings();
+    }
+
+    partial void OnCloseBehaviorChanged(CloseBehaviorKind value) => PersistSettings();
+
+    private void PersistSettings()
+    {
+        _settings = _settings with
+        {
+            AutoCheckUpdates = AutoCheckUpdates,
+            UseGridView = UseGridView,
+            AccentPreset = SelectedAccentPreset,
+            LowRamMode = LowRamMode,
+            CloseBehavior = CloseBehavior,
+            FavoriteAppIds = _favoriteAppIds.Count == 0 ? null : _favoriteAppIds.OrderBy(id => id).ToList(),
+            HiddenAppIds = _hiddenAppIds.Count == 0 ? null : _hiddenAppIds.OrderBy(id => id).ToList(),
+            IdlerPresets = SavedIdlerPresets.Count == 0
+                ? null
+                : SavedIdlerPresets.Select(p => new IdlerPreset(p.Name, p.AppIds, p.AutoStopMinutes)).ToList(),
+        };
         _settingsStore.Save(_settings);
     }
 
-    partial void OnAutoCheckUpdatesChanged(bool value)
-    {
-        _settings = _settings with { AutoCheckUpdates = value };
-        _settingsStore.Save(_settings);
-    }
+    partial void OnLibrarySearchQueryChanged(string value) =>
+        DebounceFilter(ref _libraryDebounceCts, value, ApplyLibraryFilter);
 
-    partial void OnLibrarySearchQueryChanged(string value) => ApplyLibraryFilter();
+    partial void OnIdlerPickerSearchQueryChanged(string value) =>
+        DebounceFilter(ref _idlerPickerDebounceCts, value, ApplyIdlerPickerFilter);
+
+    partial void OnIdlerPickerFilterChanged(IdlerPickerFilterKind value) => ApplyIdlerPickerFilter();
     partial void OnLibraryFilterChanged(LibraryFilterKind value) => ApplyLibraryFilter();
     partial void OnLibrarySortChanged(LibrarySortKind value) => ApplyLibraryFilter();
-    partial void OnAchievementSearchQueryChanged(string value) => ApplyAchievementFilter();
-    partial void OnStatsSearchQueryChanged(string value) => ApplyStatsFilter();
+
+    partial void OnAchievementSearchQueryChanged(string value) =>
+        DebounceFilter(ref _achievementDebounceCts, value, ApplyAchievementFilter);
+
+    partial void OnStatsSearchQueryChanged(string value) =>
+        DebounceFilter(ref _statsDebounceCts, value, ApplyStatsFilter);
+
     partial void OnAchievementFilterChanged(AchievementFilterKind value) => ApplyAchievementFilter();
     partial void OnQuickSwitcherQueryChanged(string value) => UpdateQuickSwitcherResults();
+
+    private void DebounceFilter(ref CancellationTokenSource? cts, string query, Action applyFilter)
+    {
+        cts?.Cancel();
+        cts?.Dispose();
+        cts = null;
+
+        if (_searchDebounceMs <= 0 || string.IsNullOrWhiteSpace(query))
+        {
+            applyFilter();
+            return;
+        }
+
+        var localCts = new CancellationTokenSource();
+        cts = localCts;
+        _ = RunDebounceAsync(localCts.Token, applyFilter);
+    }
+
+    private async Task RunDebounceAsync(CancellationToken ct, Action applyFilter)
+    {
+        try
+        {
+            await Task.Delay(_searchDebounceMs, ct).ConfigureAwait(false);
+            if (!ct.IsCancellationRequested && !_disposed)
+            {
+                _dispatchToUi(() =>
+                {
+                    if (!ct.IsCancellationRequested && !_disposed)
+                    {
+                        applyFilter();
+                    }
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer keystroke.
+        }
+    }
 
     partial void OnRevealHiddenAchievementsChanged(bool value)
     {
@@ -1580,11 +2688,127 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         foreach (var game in _allGames)
         {
-            bool matchesFilter = LibraryFilter switch
+            if (LibraryFilter == LibraryFilterKind.Hidden)
             {
-                LibraryFilterKind.Games => game.IsStandardGame && (game.IsInstalled || game.IsOwned),
-                LibraryFilterKind.Installed => game.IsInstalled,
-                LibraryFilterKind.Idling => game.IsIdling,
+                if (!game.IsHidden)
+                {
+                    continue;
+                }
+            }
+            else
+            {
+                if (game.IsHidden)
+                {
+                    continue;
+                }
+
+                bool matchesFilter = LibraryFilter switch
+                {
+                    LibraryFilterKind.Games => game.IsStandardGame && (game.IsInstalled || game.IsOwned),
+                    LibraryFilterKind.Favorites => game.IsFavorite,
+                    LibraryFilterKind.Installed => game.IsInstalled,
+                    LibraryFilterKind.Idling => game.IsIdling,
+                    _ => true,
+                };
+
+                if (!matchesFilter)
+                {
+                    continue;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(query) &&
+                !game.Name.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !game.AppIdBadge.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            matching.Add(game);
+        }
+
+        bool pinFavoritesFirst = LibraryFilter != LibraryFilterKind.Hidden;
+        IEnumerable<GameItemViewModel> ordered = (LibrarySort, pinFavoritesFirst) switch
+        {
+            (LibrarySortKind.Name, true) => matching
+                .OrderByDescending(g => g.IsFavorite)
+                .ThenBy(g => g.Name.StartsWith("App ", StringComparison.Ordinal))
+                .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(g => g.AppId),
+            (LibrarySortKind.Name, false) => matching
+                .OrderBy(g => g.Name.StartsWith("App ", StringComparison.Ordinal))
+                .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(g => g.AppId),
+            (LibrarySortKind.Playtime, true) => matching
+                .OrderByDescending(g => g.IsFavorite)
+                .ThenByDescending(g => g.Model.PlaytimeMinutes)
+                .ThenByDescending(g => g.IsInstalled)
+                .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase),
+            (LibrarySortKind.Playtime, false) => matching
+                .OrderByDescending(g => g.Model.PlaytimeMinutes)
+                .ThenByDescending(g => g.IsInstalled)
+                .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase),
+            (_, true) => matching.OrderByDescending(g => g.IsFavorite),
+            _ => matching,
+        };
+
+        FilteredGames.Clear();
+        foreach (var item in ordered)
+        {
+            FilteredGames.Add(item);
+        }
+
+        if (string.IsNullOrEmpty(query) && LibraryFilter == LibraryFilterKind.Games)
+        {
+            LibraryFilterStatusText = LibrarySummaryText;
+        }
+        else
+        {
+            int visibleLibraryTotal = Math.Max(0, _allGames.Count - _hiddenAppIds.Count);
+            LibraryFilterStatusText = LibraryFilter == LibraryFilterKind.Hidden
+                ? $"{FilteredGames.Count} hidden app(s)"
+                : $"Showing {FilteredGames.Count} of {visibleLibraryTotal} games";
+        }
+
+        IsHiddenFilterEmpty = LibraryFilter == LibraryFilterKind.Hidden && FilteredGames.Count == 0;
+        (LibraryEmptyTitle, LibraryEmptySubtitle) = LibraryFilter switch
+        {
+            LibraryFilterKind.Hidden => (
+                "No hidden apps",
+                "Right-click any game card or list row and choose Hide App to clutter-free your library."),
+            LibraryFilterKind.Favorites => (
+                "No pinned favorites yet",
+                "Click ★ on any game or right-click to pin favorites to the top of Games and Idler."),
+            _ => (
+                "No matching games found",
+                "Adjust your search/filter or enter any Steam AppID in the top bar."),
+        };
+
+        RebuildGameRows();
+
+        if (!IsResolvingMetadata && FilteredGames.Any(g => string.IsNullOrWhiteSpace(g.HeaderImagePath)))
+        {
+            LoadMissingLibraryHeadersAsync();
+        }
+    }
+
+    private void ApplyIdlerPickerFilter()
+    {
+        string query = IdlerPickerSearchQuery.Trim();
+        var matching = new List<GameItemViewModel>(_allGames.Count);
+
+        foreach (var game in _allGames)
+        {
+            if (game.IsHidden)
+            {
+                continue;
+            }
+
+            bool matchesFilter = IdlerPickerFilter switch
+            {
+                IdlerPickerFilterKind.Games => game.IsStandardGame && (game.IsInstalled || game.IsOwned),
+                IdlerPickerFilterKind.Installed => game.IsInstalled,
+                IdlerPickerFilterKind.Favorites => game.IsFavorite,
                 _ => true,
             };
 
@@ -1603,35 +2827,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             matching.Add(game);
         }
 
-        IEnumerable<GameItemViewModel> ordered = LibrarySort switch
+        FilteredIdlerPickerGames.Clear();
+        foreach (var item in matching
+            .OrderByDescending(g => g.IsFavorite)
+            .ThenBy(g => g.IsIdling))
         {
-            LibrarySortKind.Name => matching
-                .OrderBy(g => g.Name.StartsWith("App ", StringComparison.Ordinal))
-                .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(g => g.AppId),
-            LibrarySortKind.Playtime => matching
-                .OrderByDescending(g => g.Model.PlaytimeMinutes)
-                .ThenByDescending(g => g.IsInstalled)
-                .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase),
-            _ => matching,
-        };
-
-        FilteredGames.Clear();
-        foreach (var item in ordered)
-        {
-            FilteredGames.Add(item);
+            FilteredIdlerPickerGames.Add(item);
         }
 
-        LibraryFilterStatusText = string.IsNullOrEmpty(query) && LibraryFilter == LibraryFilterKind.Games
-            ? LibrarySummaryText
-            : $"Showing {FilteredGames.Count} of {_allGames.Count} entries";
+        HasFilteredIdlerPickerEmpty = FilteredIdlerPickerGames.Count == 0;
 
-        RebuildGameRows();
-
-        if (!IsResolvingMetadata && FilteredGames.Any(g => string.IsNullOrWhiteSpace(g.HeaderImagePath)))
+        if (!IsResolvingMetadata && FilteredIdlerPickerGames.Any(g => string.IsNullOrWhiteSpace(g.HeaderImagePath)))
         {
             LoadMissingLibraryHeadersAsync();
         }
+    }
+
+    private void UpdatePickerSelectionSummary()
+    {
+        SelectedPickerCount = _allGames.Count(g => g.IsSelectedForIdle && !g.IsIdling && !g.IsHidden);
     }
 
     private void RebuildGameRows()
@@ -1772,6 +2986,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (activeMap.TryGetValue(game.AppId, out string? elapsed))
             {
                 game.IsIdling = true;
+                game.IsSelectedForIdle = false;
                 game.IdleElapsedText = elapsed;
             }
             else
@@ -1781,6 +2996,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
         }
 
+        UpdatePickerSelectionSummary();
+        ApplyIdlerPickerFilter();
         if (LibraryFilter == LibraryFilterKind.Idling)
         {
             ApplyLibraryFilter();
@@ -1820,10 +3037,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _headerLoadCts = new CancellationTokenSource();
         var ct = _headerLoadCts.Token;
 
-        // Only fetch from CDN for visible standard games that lacked an instant local Steam librarycache header.
+        // Only fetch from CDN for visible games lacking an instant local Steam librarycache header.
+        int maxPrefetch = LowRamMode ? 48 : 160;
         var missing = FilteredGames
+            .Concat(FilteredIdlerPickerGames)
             .Where(g => string.IsNullOrWhiteSpace(g.HeaderImagePath))
-            .Take(160)
+            .DistinctBy(g => g.AppId)
+            .Take(maxPrefetch)
             .ToList();
 
         if (missing.Count == 0)
@@ -1953,7 +3173,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         var ver = asm.GetName().Version;
-        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.2.0";
+        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.3.0";
     }
 
     public void Dispose()
@@ -1964,6 +3184,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         _disposed = true;
         _idlerCoordinator.SessionsChanged -= OnIdlerSessionsChanged;
+        _dripUnlockCts?.Cancel();
+        _dripUnlockCts?.Dispose();
+        _libraryDebounceCts?.Cancel();
+        _libraryDebounceCts?.Dispose();
+        _achievementDebounceCts?.Cancel();
+        _achievementDebounceCts?.Dispose();
+        _statsDebounceCts?.Cancel();
+        _statsDebounceCts?.Dispose();
+        _idlerPickerDebounceCts?.Cancel();
+        _idlerPickerDebounceCts?.Dispose();
         _gameLoadCts?.Cancel();
         _gameLoadCts?.Dispose();
         _headerLoadCts?.Cancel();
