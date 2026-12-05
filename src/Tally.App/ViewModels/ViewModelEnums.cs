@@ -48,6 +48,7 @@ public enum LibrarySortKind
 
 public enum DripTargetKind
 {
+    SelectedBatch,
     PendingUnlocks,
     FilteredLocked,
     AllLocked,

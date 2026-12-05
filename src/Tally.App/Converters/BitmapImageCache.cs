@@ -1,11 +1,10 @@
-using System.IO;
-using System.Windows.Media.Imaging;
+using Avalonia.Media.Imaging;
 
 namespace Tally.App.Converters;
 
 /// <summary>
-/// Thread-safe bounded LRU cache of frozen, pre-scaled BitmapImage instances to keep WPF memory low
-/// and scrolling smooth without failing on '#'/'?' paths.
+/// Thread-safe, bounded LRU cache of Skia-backed <see cref="Bitmap"/> instances decoded to target display width
+/// so tall game libraries and achievement lists stay light on RAM on both high-end and low-spec PCs.
 /// </summary>
 public sealed class BitmapImageCache
 {
@@ -19,65 +18,98 @@ public sealed class BitmapImageCache
     public const int LowRamIconMaxEntries = 96;
     public const int LowRamIconDecodeWidth = 48;
 
+    private const int MaxFailedPathEntries = 512;
+
     public static BitmapImageCache Headers { get; } = new(StandardHeaderMaxEntries, StandardHeaderDecodeWidth);
     public static BitmapImageCache Icons { get; } = new(StandardIconMaxEntries, StandardIconDecodeWidth);
 
+    private readonly object _gate = new();
+    private readonly Dictionary<string, LinkedListNode<CacheEntry>> _map = new(StringComparer.OrdinalIgnoreCase);
+    private readonly LinkedList<CacheEntry> _lru = new();
+    private readonly HashSet<string> _failedPaths = new(StringComparer.OrdinalIgnoreCase);
     private int _maxEntries;
     private int _decodePixelWidth;
-    private readonly object _sync = new();
-    private readonly Dictionary<string, LinkedListNode<CacheItem>> _map = new(StringComparer.OrdinalIgnoreCase);
-    private readonly LinkedList<CacheItem> _lru = new();
+    private bool _lowRamMode;
 
     public BitmapImageCache(int maxEntries, int decodePixelWidth)
     {
-        _maxEntries = Math.Max(16, maxEntries);
+        _maxEntries = Math.Max(8, maxEntries);
         _decodePixelWidth = Math.Max(0, decodePixelWidth);
     }
 
     public int MaxEntries
     {
-        get { lock (_sync) { return _maxEntries; } }
+        get
+        {
+            lock (_gate)
+            {
+                return _maxEntries;
+            }
+        }
     }
 
     public int DecodePixelWidth
     {
-        get { lock (_sync) { return _decodePixelWidth; } }
+        get
+        {
+            lock (_gate)
+            {
+                return _decodePixelWidth;
+            }
+        }
     }
 
     public int Count
     {
-        get { lock (_sync) { return _lru.Count; } }
+        get
+        {
+            lock (_gate)
+            {
+                return _map.Count;
+            }
+        }
     }
 
     public static void ApplyLowRamMode(bool lowRamMode)
     {
         if (lowRamMode)
         {
-            Headers.Configure(LowRamHeaderMaxEntries, LowRamHeaderDecodeWidth);
-            Icons.Configure(LowRamIconMaxEntries, LowRamIconDecodeWidth);
+            Headers.Configure(LowRamHeaderMaxEntries, LowRamHeaderDecodeWidth, lowRamMode: true);
+            Icons.Configure(LowRamIconMaxEntries, LowRamIconDecodeWidth, lowRamMode: true);
         }
         else
         {
-            Headers.Configure(StandardHeaderMaxEntries, StandardHeaderDecodeWidth);
-            Icons.Configure(StandardIconMaxEntries, StandardIconDecodeWidth);
+            Headers.Configure(StandardHeaderMaxEntries, StandardHeaderDecodeWidth, lowRamMode: false);
+            Icons.Configure(StandardIconMaxEntries, StandardIconDecodeWidth, lowRamMode: false);
         }
     }
 
-    public void Configure(int maxEntries, int decodePixelWidth)
+    public static void ClearAll()
     {
-        int clampedMax = Math.Max(16, maxEntries);
-        int clampedWidth = Math.Max(0, decodePixelWidth);
+        Headers.Clear();
+        Icons.Clear();
+    }
 
-        lock (_sync)
+    public void Configure(int maxEntries, int decodePixelWidth)
+        => Configure(maxEntries, decodePixelWidth, _lowRamMode);
+
+    public void Configure(int maxEntries, int decodePixelWidth, bool lowRamMode)
+    {
+        int normalizedMax = Math.Max(8, maxEntries);
+        int normalizedWidth = Math.Max(0, decodePixelWidth);
+
+        lock (_gate)
         {
-            bool widthChanged = _decodePixelWidth != clampedWidth;
-            _maxEntries = clampedMax;
-            _decodePixelWidth = clampedWidth;
+            bool widthChanged = normalizedWidth != _decodePixelWidth;
+            _maxEntries = normalizedMax;
+            _decodePixelWidth = normalizedWidth;
+            _lowRamMode = lowRamMode;
 
             if (widthChanged)
             {
                 _map.Clear();
                 _lru.Clear();
+                _failedPaths.Clear();
                 return;
             }
 
@@ -89,88 +121,116 @@ public sealed class BitmapImageCache
         }
     }
 
-    public BitmapSource? GetOrLoad(string? filePath)
+    public Bitmap? GetOrLoad(string? filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
         {
             return null;
         }
 
-        int decodeWidth;
-        lock (_sync)
+        string fullPath;
+        try
         {
-            decodeWidth = _decodePixelWidth;
-            if (_map.TryGetValue(filePath, out var existing))
+            fullPath = Path.GetFullPath(filePath);
+        }
+        catch
+        {
+            return null;
+        }
+
+        int decodeWidth;
+        bool lowRam;
+        lock (_gate)
+        {
+            if (_failedPaths.Contains(fullPath))
+            {
+                return null;
+            }
+
+            if (_map.TryGetValue(fullPath, out LinkedListNode<CacheEntry>? existing))
             {
                 _lru.Remove(existing);
                 _lru.AddFirst(existing);
                 return existing.Value.Image;
             }
+
+            decodeWidth = _decodePixelWidth;
+            lowRam = _lowRamMode;
         }
 
-        if (!File.Exists(filePath))
+        if (!File.Exists(fullPath))
         {
             return null;
         }
 
-        BitmapImage? decoded = DecodeFrozen(filePath, decodeWidth);
-
-        lock (_sync)
+        Bitmap? loaded = TryDecode(fullPath, decodeWidth, lowRam);
+        if (loaded is null)
         {
-            if (_map.TryGetValue(filePath, out var raceExisting))
+            lock (_gate)
             {
-                _lru.Remove(raceExisting);
-                _lru.AddFirst(raceExisting);
-                return raceExisting.Value.Image;
+                if (_failedPaths.Count >= MaxFailedPathEntries)
+                {
+                    _failedPaths.Clear();
+                }
+                _failedPaths.Add(fullPath);
             }
 
-            // Cache both valid bitmaps and failed decodes (null) inside the bounded LRU so corrupt files
-            // do not repeatedly thrash WIC/disk on every virtualized scroll recycle.
-            var node = new LinkedListNode<CacheItem>(new CacheItem(filePath, decoded));
-            _lru.AddFirst(node);
-            _map[filePath] = node;
+            return null;
+        }
 
-            while (_lru.Count > _maxEntries && _lru.Last is { } oldest)
+        lock (_gate)
+        {
+            if (_map.TryGetValue(fullPath, out LinkedListNode<CacheEntry>? raceWinner))
+            {
+                _lru.Remove(raceWinner);
+                _lru.AddFirst(raceWinner);
+                loaded.Dispose();
+                return raceWinner.Value.Image;
+            }
+
+            while (_lru.Count >= _maxEntries && _lru.Last is { } oldest)
             {
                 _lru.RemoveLast();
                 _map.Remove(oldest.Value.Key);
             }
-        }
 
-        return decoded;
+            var entry = new CacheEntry(fullPath, loaded);
+            var node = new LinkedListNode<CacheEntry>(entry);
+            _lru.AddFirst(node);
+            _map[fullPath] = node;
+            return loaded;
+        }
     }
 
     public void Clear()
     {
-        lock (_sync)
+        lock (_gate)
         {
             _map.Clear();
             _lru.Clear();
+            _failedPaths.Clear();
         }
     }
 
-    private static BitmapImage? DecodeFrozen(string path, int decodePixelWidth)
+    private static Bitmap? TryDecode(string filePath, int decodePixelWidth, bool lowRamMode)
     {
         try
         {
             using var stream = new FileStream(
-                path,
+                filePath,
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete);
 
-            var bmp = new BitmapImage();
-            bmp.BeginInit();
-            bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
             if (decodePixelWidth > 0)
             {
-                bmp.DecodePixelWidth = decodePixelWidth;
+                BitmapInterpolationMode quality = lowRamMode
+                    ? BitmapInterpolationMode.LowQuality
+                    : BitmapInterpolationMode.MediumQuality;
+                return Bitmap.DecodeToWidth(stream, decodePixelWidth, quality);
             }
-            bmp.StreamSource = stream;
-            bmp.EndInit();
-            bmp.Freeze();
-            return bmp;
+
+            return new Bitmap(stream);
         }
         catch
         {
@@ -178,5 +238,5 @@ public sealed class BitmapImageCache
         }
     }
 
-    private readonly record struct CacheItem(string Key, BitmapSource? Image);
+    private readonly record struct CacheEntry(string Key, Bitmap Image);
 }

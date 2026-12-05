@@ -282,6 +282,73 @@ public sealed class MainViewModelFeaturesTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task AchievementSelectMode_TicksEditableRows_RunsBatchActionsAndDrip_AndClearsOnExit()
+    {
+        var (vm, _, _, idler) = CreateViewModel();
+        try
+        {
+            vm.Initialize();
+            await vm.OpenGameForManagementCommand.ExecuteAsync(440u);
+
+            Assert.False(vm.IsAchievementSelectMode);
+            Assert.False(vm.ShowBatchSelectBar);
+            Assert.Equal(2, vm.FilteredAchievements.Count);
+
+            // Enable Select Mode -> reveals batch bar cleanly
+            vm.ToggleAchievementSelectModeCommand.Execute(null);
+            Assert.True(vm.IsAchievementSelectMode);
+            Assert.True(vm.ShowBatchSelectBar);
+
+            // Protected rows cannot be selected for batch edits (test guard on AchievementItemViewModel)
+            var protectedItem = new AchievementItemViewModel(
+                new AchievementState("A_PROT", "Protected", "Server only", false, null, null, true, false, null),
+                _ => { });
+            protectedItem.IsSelectedForBatch = true;
+            Assert.False(protectedItem.IsSelectedForBatch);
+
+            // Clicking an achievement row while in Select Mode toggles its batch tickbox instead of committing/editing IsAchieved directly
+            var lockedRow = vm.FilteredAchievements.First(a => a.Id == "A_LOCKED");
+            vm.ToggleAchievementItemCommand.Execute(lockedRow);
+            Assert.True(lockedRow.IsSelectedForBatch);
+            Assert.False(lockedRow.IsAchieved);
+            Assert.Equal(1, vm.SelectedBatchCount);
+            Assert.Equal(1, vm.SelectedBatchLockedCount);
+
+            // Select All Visible selects all editable visible rows
+            vm.SelectAllVisibleAchievementsCommand.Execute(null);
+            Assert.Equal(2, vm.SelectedBatchCount);
+            Assert.Equal(1, vm.SelectedBatchLockedCount);
+
+            // Open Drip for Selected sets target directly to SelectedBatch
+            vm.OpenDripForSelectedCommand.Execute(null);
+            Assert.True(vm.IsDripModalOpen);
+            Assert.Equal(DripTargetKind.SelectedBatch, vm.DripTarget);
+            vm.CloseDripModalCommand.Execute(null);
+
+            // Batch Unlock stages changes on ticked rows
+            vm.BatchUnlockSelectedCommand.Execute(null);
+            Assert.True(lockedRow.IsAchieved);
+            Assert.True(lockedRow.IsDirty);
+            Assert.True(vm.HasPendingChanges);
+
+            // Batch Lock stages lock on ticked rows
+            vm.BatchLockSelectedCommand.Execute(null);
+            Assert.False(lockedRow.IsAchieved);
+
+            // Exiting Select Mode clears tickboxes automatically
+            vm.ToggleAchievementSelectModeCommand.Execute(null);
+            Assert.False(vm.IsAchievementSelectMode);
+            Assert.Equal(0, vm.SelectedBatchCount);
+            Assert.All(vm.FilteredAchievements, a => Assert.False(a.IsSelectedForBatch));
+        }
+        finally
+        {
+            vm.Dispose();
+            await idler.DisposeAsync();
+        }
+    }
+
     public void Dispose()
     {
         try
@@ -313,8 +380,10 @@ public sealed class MainViewModelFeaturesTests : IDisposable
     {
         public string? SavePath { get; set; }
         public string? OpenPath { get; set; }
-        public string? ShowSaveJsonDialog(string title, string defaultFileName, string? initialDirectory = null) => SavePath;
-        public string? ShowOpenJsonDialog(string title, string? initialDirectory = null) => OpenPath;
+        public Task<string?> ShowSaveJsonDialogAsync(string title, string defaultFileName, string? initialDirectory = null)
+            => Task.FromResult(SavePath);
+        public Task<string?> ShowOpenJsonDialogAsync(string title, string? initialDirectory = null)
+            => Task.FromResult(OpenPath);
     }
 
     private sealed class FakeWorkerSupervisor : IWorkerSupervisor

@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.4.0] - 2026-12-05
+
+Complete UI framework overhaul migrating from WPF + WinForms to **Avalonia UI 11 (`11.3.23`, .NET 8 + Skia GPU)** with an **Apple & Raycast Dark Obsidian Glass** visual language, smooth animations, **Achievement Select Mode** tickboxes with batch actions & timed drip, and a true **Low-RAM & Lite Mode** for low-spec PCs — while cutting distributed package footprint vs WPF.
+
+### Added
+- **Achievement Multi-Select Tickbox Mode (`Select`):** New `Select` toggle in the Achievements toolbar smoothly opens a left tickbox column (`Select-Box` reveal transition) and reveals a floating batch action bar (`Select Visible`, `Clear`, `Unlock Selected (N)`, `Lock Selected (N)`, `Drip Selected (N)`, `Done`) plus `Ctrl+A` to select all visible achievements and `Esc` to exit cleanly. Protected server achievements are automatically guarded against batch ticking.
+- **Avalonia UI 11 & Apple/Raycast Obsidian Glass Aesthetic:** Rebuilt the desktop UI from scratch in Avalonia AXAML with a unified `52px` borderless Obsidian header (`Mica` / `AcrylicBlur` vibrancy on Windows 11/10), luminous white-alpha hairline borders, custom `StreamGeometry` vector icons, bundled **Inter** font, Raycast-style `Ctrl+K` floating command palette, and smooth GPU-accelerated micro-transitions.
+
+### Improved
+- **Upgraded Low-RAM & Lite Mode:** Toggling **Low-RAM & Lite Mode** in Settings now adds the `.low-ram` performance profile — disabling all UI animations/transitions, removing window transparency blur (`WindowTransparencyLevel.None`), dropping box-shadows, switching to solid obsidian surfaces, and shrinking Skia LRU bitmap caches (`64`/`96` entries at `220px`/`48px`).
+- **Leaner Runtime & Package Footprint:** Eliminates WPF (`PresentationCore`/`PresentationFramework`) and WinForms (`System.Windows.Forms` / GDI+) assemblies in favor of Skia-backed Avalonia rendering and native Avalonia `TrayIcon` / `StorageProvider` services.
+- **Automated UI & Select Mode Tests:** Ported bitmap cache, accent theme, and headless layout tests to `Avalonia.Headless.XUnit` + `Avalonia.Skia` (80 passing tests total), covering `.select-mode`, `.low-ram` transparency switching, and all 5 accent themes.
+
+### Fixed
+- **Manager Footer Scoping:** Scoped the sticky Commit/Discard action bar (`ShowManagerFooter`) strictly to the **Manager** tab so transient feedback banners (such as *"Pending edits discarded."*) no longer carry into **Library** or **Idler** views.
+- **Idler App Picker CheckBox Reactivity:** Clicking checkboxes directly in the **Idler** picker now invokes `TogglePickerGameSelectionCommand` so `Start Selected (N)` updates immediately in sync with full-row clicks.
+
+---
+
 ## [0.3.0] - 2026-12-04
 
 Fixes playtime calculation & formatting accuracy, introduces an in-tab multi-select Idler App Picker with saved presets & custom auto-stop, adds Favorites/Hide curation, JSON Backup/Restore, Timed/Drip Achievement Unlocker, a compact Settings Drawer with live accent colors & Low-RAM Mode, and refines WPF performance across modest PCs.

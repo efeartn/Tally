@@ -1,64 +1,74 @@
-using System.Windows;
-using System.Windows.Media;
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Media.Immutable;
 
 namespace Tally.App.Themes;
 
 public sealed record AccentPresetInfo(
     string Name,
-    string AccentHex,
-    string HoverHex,
-    string SubtleHex,
-    string TextHex,
-    SolidColorBrush SwatchBrush);
+    string SwatchHex,
+    Color AccentColor,
+    Color HoverColor,
+    Color SubtleColor,
+    Color BorderColor,
+    Color TextColor,
+    ImmutableSolidColorBrush SwatchBrush);
 
 /// <summary>
-/// Swaps dynamic accent brushes across WPF resources using frozen SolidColorBrushes for zero overhead.
+/// Swaps dynamic Obsidian Glass accent brushes across Avalonia resources using immutable brushes for zero overhead.
 /// </summary>
 public static class ThemeAccentManager
 {
     public const string DefaultPresetName = "Indigo";
 
-    private static readonly IReadOnlyList<AccentPresetInfo> PresetList =
-    [
-        CreatePreset("Indigo",  "#4F46E5", "#6366F1", "#1B1E38", "#C7D2FE", "#6366F1"),
-        CreatePreset("Emerald", "#047857", "#059669", "#0D2A23", "#A7F3D0", "#10B981"),
-        CreatePreset("Sky",     "#0369A1", "#0284C7", "#0E273B", "#BAE6FD", "#0EA5E9"),
-        CreatePreset("Violet",  "#6D28D9", "#7C3AED", "#22183A", "#DDD6FE", "#8B5CF6"),
-        CreatePreset("Amber",   "#B45309", "#D97706", "#2B210D", "#FDE68A", "#F59E0B"),
-    ];
+    private static readonly Dictionary<string, AccentPresetInfo> PaletteMap = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Indigo"]  = CreatePreset("Indigo",  "#6366F1", "#818CF8", "#266366F1", "#66818CF8", "#A5B4FC"),
+        ["Emerald"] = CreatePreset("Emerald", "#10B981", "#34D399", "#2610B981", "#6634D399", "#6EE7B7"),
+        ["Sky"]     = CreatePreset("Sky",     "#0EA5E9", "#38BDF8", "#260EA5E9", "#6638BDF8", "#7DD3FC"),
+        ["Violet"]  = CreatePreset("Violet",  "#8B5CF6", "#A78BFA", "#268B5CF6", "#66A78BFA", "#C4B5FD"),
+        ["Amber"]   = CreatePreset("Amber",   "#F59E0B", "#FBBF24", "#26F59E0B", "#66FBBF24", "#FDE68A"),
+    };
 
-    public static IReadOnlyList<AccentPresetInfo> Presets => PresetList;
+    public static IReadOnlyList<AccentPresetInfo> Presets { get; } =
+    [
+        PaletteMap["Indigo"],
+        PaletteMap["Emerald"],
+        PaletteMap["Sky"],
+        PaletteMap["Violet"],
+        PaletteMap["Amber"],
+    ];
 
     public static string NormalizePreset(string? name)
     {
-        if (!string.IsNullOrWhiteSpace(name))
+        if (!string.IsNullOrWhiteSpace(name) &&
+            PaletteMap.TryGetValue(name.Trim(), out AccentPresetInfo? preset))
         {
-            foreach (var preset in PresetList)
-            {
-                if (string.Equals(preset.Name, name.Trim(), StringComparison.OrdinalIgnoreCase))
-                {
-                    return preset.Name;
-                }
-            }
+            return preset.Name;
         }
+
         return DefaultPresetName;
     }
 
-    public static void ApplyAccent(string? presetName, ResourceDictionary? targetResources = null)
+    public static void ApplyAccent(string? presetName, IResourceDictionary? targetResources = null)
     {
-        ResourceDictionary? resources = targetResources ?? Application.Current?.Resources;
+        IResourceDictionary? resources = targetResources ?? Application.Current?.Resources;
         if (resources is null)
         {
             return;
         }
 
-        string normalized = NormalizePreset(presetName);
-        AccentPresetInfo preset = PresetList.First(p => string.Equals(p.Name, normalized, StringComparison.Ordinal));
+        AccentPresetInfo preset = PaletteMap[NormalizePreset(presetName)];
 
-        resources["AccentBrush"] = CreateFrozenBrush(preset.AccentHex);
-        resources["AccentHoverBrush"] = CreateFrozenBrush(preset.HoverHex);
-        resources["AccentSubtleBrush"] = CreateFrozenBrush(preset.SubtleHex);
-        resources["AccentTextBrush"] = CreateFrozenBrush(preset.TextHex);
+        resources["SystemAccentColor"] = preset.AccentColor;
+        resources["AccentColor"] = preset.AccentColor;
+        resources["AccentBrush"] = new ImmutableSolidColorBrush(preset.AccentColor);
+        resources["AccentHoverBrush"] = new ImmutableSolidColorBrush(preset.HoverColor);
+        resources["AccentSubtleBrush"] = new ImmutableSolidColorBrush(preset.SubtleColor);
+        resources["AccentBorderBrush"] = new ImmutableSolidColorBrush(preset.BorderColor);
+        resources["AccentTextBrush"] = new ImmutableSolidColorBrush(preset.TextColor);
     }
 
     private static AccentPresetInfo CreatePreset(
@@ -66,24 +76,36 @@ public static class ThemeAccentManager
         string accentHex,
         string hoverHex,
         string subtleHex,
-        string textHex,
-        string swatchHex) =>
-        new(name, accentHex, hoverHex, subtleHex, textHex, CreateFrozenBrush(swatchHex));
-
-    private static SolidColorBrush CreateFrozenBrush(string hex)
+        string borderHex,
+        string textHex)
     {
-        var color = ParseHexColor(hex);
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
+        Color accent = ParseHexColor(accentHex);
+        return new AccentPresetInfo(
+            Name: name,
+            SwatchHex: accentHex,
+            AccentColor: accent,
+            HoverColor: ParseHexColor(hoverHex),
+            SubtleColor: ParseHexColor(subtleHex),
+            BorderColor: ParseHexColor(borderHex),
+            TextColor: ParseHexColor(textHex),
+            SwatchBrush: new ImmutableSolidColorBrush(accent));
     }
 
     private static Color ParseHexColor(string hex)
     {
         ReadOnlySpan<char> span = hex.AsSpan().TrimStart('#');
-        byte r = byte.Parse(span.Slice(0, 2), System.Globalization.NumberStyles.HexNumber);
-        byte g = byte.Parse(span.Slice(2, 2), System.Globalization.NumberStyles.HexNumber);
-        byte b = byte.Parse(span.Slice(4, 2), System.Globalization.NumberStyles.HexNumber);
-        return Color.FromRgb(r, g, b);
+        if (span.Length == 8)
+        {
+            byte a = byte.Parse(span.Slice(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            byte r = byte.Parse(span.Slice(2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            byte g = byte.Parse(span.Slice(4, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            byte b = byte.Parse(span.Slice(6, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            return Color.FromArgb(a, r, g, b);
+        }
+
+        byte rr = byte.Parse(span.Slice(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        byte gg = byte.Parse(span.Slice(2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        byte bb = byte.Parse(span.Slice(4, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        return Color.FromRgb(rr, gg, bb);
     }
 }

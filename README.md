@@ -2,7 +2,7 @@
   <img src="assets/tally-128.png" alt="Tally Logo" width="88" height="88" />
   <h1>Tally</h1>
   <p><strong>Fast, lightweight, pure-local Steam Achievement Manager &amp; Multi-Game Idler for Windows.</strong></p>
-  <p>Modern minimalist WPF desktop app — zero logins, zero bundled Valve binaries, zero bloat.</p>
+  <p>Modern minimalist Obsidian Glass app (Avalonia UI 11 + Skia) — zero logins, zero bundled Valve binaries, zero bloat.</p>
 
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-6366F1.svg?style=flat-square" alt="License: GPL v3" /></a>
@@ -11,7 +11,7 @@
     <a href="https://github.com/efeartn/Tally/releases"><img src="https://img.shields.io/github/downloads/efeartn/Tally/total?style=flat-square&color=6366F1" alt="Downloads" /></a>
     <img src="https://img.shields.io/badge/Platform-Windows%20x64-0EA5E9.svg?style=flat-square" alt="Platform: Windows x64" />
     <img src="https://img.shields.io/badge/.NET-8.0-512BD4.svg?style=flat-square" alt=".NET 8.0" />
-    <img src="https://img.shields.io/badge/Tests-79%20Passing-10B981.svg?style=flat-square" alt="Tests: 79 Passing" />
+    <img src="https://img.shields.io/badge/Tests-80%20Passing-10B981.svg?style=flat-square" alt="Tests: 80 Passing" />
   </p>
 
   <p>
@@ -31,7 +31,7 @@
 
 ---
 
-**Tally** is a free, open-source (**GNU GPLv3**) Windows desktop application built with **.NET 8**, **WPF**, and **MVVM** (`CommunityToolkit.Mvvm`). Crafted as an ultra-lightweight, modern upgrade over classic Steam Achievement Manager alongside an isolated multi-game idler, Tally resolves real Steam titles and cover art locally, runs smoothly even on modest PCs (**Low-RAM / Lite Mode** included), and never asks for your Steam password, 2FA code, browser cookies, or Web API key.
+**Tally** is a free, open-source (**GNU GPLv3**) Windows desktop application built with **.NET 8**, **Avalonia UI 11** (**Skia**), and **MVVM** (`CommunityToolkit.Mvvm`). Crafted with a sleek **Apple & Raycast Dark Obsidian Glass** aesthetic over classic Steam Achievement Manager alongside an isolated multi-game idler, Tally resolves real Steam titles and cover art locally, features multi-select achievement tickboxes (**Select Mode**), runs smoothly even on low-spec PCs (**Low-RAM & Lite Mode** included), and never asks for your Steam password, 2FA code, browser cookies, or Web API key.
 
 ---
 
@@ -48,8 +48,8 @@
     <td width="50%" align="center">
       <img src="assets/screenshots/achievements.png" alt="Achievements & Stats Manager" width="100%" />
       <br />
-      <strong>Achievements, Stats &amp; Timed Drip Unlocker</strong><br />
-      <sub>Pending Unlock/Lock diff highlights, JSON Backup &amp; Restore, Timed/Drip scheduler, and Commit/Discard guardrails.</sub>
+      <strong>Achievements, Select Mode &amp; Timed Drip Unlocker</strong><br />
+      <sub>Animated multi-select tickboxes + batch bar (Unlock / Lock / Drip Selected), JSON Backup/Restore, and Commit guardrails.</sub>
     </td>
   </tr>
   <tr>
@@ -62,8 +62,8 @@
     <td width="50%" align="center">
       <img src="assets/screenshots/settings.png" alt="Compact Settings Drawer" width="100%" />
       <br />
-      <strong>Compact Settings Drawer</strong><br />
-      <sub>5 live accent presets, Low-RAM / Lite Mode for older PCs, window tray close behavior, and SHA-256 auto-updates.</sub>
+      <strong>Obsidian Glass Settings Drawer</strong><br />
+      <sub>5 live accent swatches, Low-RAM &amp; Lite Mode (disables animations/blur/shadows), close tray policy, and SHA-256 updates.</sub>
     </td>
   </tr>
 </table>
@@ -81,7 +81,7 @@ Grab the latest release from [**GitHub Releases**](https://github.com/efeartn/Ta
 
 | Comparison | **Setup Installer** (`Tally-Setup-win-x64.exe`) | **Portable Single-File** (`Tally-Portable-win-x64.exe`) |
 | --- | --- | --- |
-| **Download Size** | ~48 MB (LZMA2 compressed) | ~155 MB (self-extracting single `.exe`) |
+| **Download Size** | Compact LZMA2-compressed Setup `.exe` | ~90.5 MB (self-extracting single `.exe`) |
 | **Installation** | Standard Windows wizard (Start Menu, optional Desktop shortcut, clean Windows uninstaller) | Zero-install — run directly from any folder or USB drive |
 | **Install Footprint** | Unpacked binaries + `.installed` marker | Single self-contained executable |
 | **Auto-Update Behavior** | Downloads Setup installer, verifies SHA-256, launches `/CLOSEAPPLICATIONS /RESTARTAPPLICATIONS` | Downloads Portable `.exe`, verifies SHA-256, performs atomic Win32 `File.Replace` self-swap & relaunches |
@@ -109,9 +109,10 @@ Compare the output hash against [`SHA256SUMS.txt`](https://github.com/efeartn/Ta
 - **Pin Favorites & Hide Clutter:** Pin games with `★` to keep favorites first in **Games** and **Idler**, hide unwanted apps locally via right-click context menus, filter by `Games` / `★ Favorites` / `Installed` / `Idling` / `All` / `Hidden`, sort by `Recent` / `A–Z` / `Hours`, and restore all anytime with **Unhide All**.
 
 ### Achievement & Stats Manager
-- **Fast Search, Filters & Reveal Hidden:** Debounced live search (`Ctrl+F`), `All` / `Locked` / `Unlocked` / `Hidden` filters, **Reveal Hidden** toggle, unlock progress bar, double-click achievement row toggling, and direct AppID loading.
-- **Explicit Staging & Reliable Commits:** Toggle individual achievements or click **Unlock All** / **Lock All** while pending changes stay highlighted until you explicitly click **Commit Changes** (or **Discard**). Handles `StoreStats` / `UserAchievementStored` (`1103`) and `UserStatsStored` (`1102`) cleanly.
-- **Timed / Drip Achievement Unlocker:** Unlock pending, filtered, or all locked achievements gradually over configurable randomized intervals (`1–3600s`) with optional queue shuffling, live progress banner (**Pause** / **Resume** / **Cancel**), and automatic safety pauses if Steam closes or a game launches.
+- **Fast Search, Filters & Reveal Hidden:** Debounced live search (`Ctrl+F`), `All` / `Locked` / `Unlocked` / `Hidden` filters, **Spoilers** toggle, unlock progress bar, 1-click achievement row toggling, and direct AppID loading.
+- **Select Mode (Multi-Select Tickboxes & Batch Actions):** Toggle **Select** (`Ctrl+A` to select all visible) to smoothly open tickboxes on every editable achievement row and reveal the floating batch bar (`Select Visible`, `Clear`, `Unlock Selected (N)`, `Lock Selected (N)`, `Drip Selected (N)`). Server-protected rows are automatically shielded from selection.
+- **Explicit Staging & Reliable Commits:** Toggle achievements individually or via batch edits while pending badges stay visible until you click **Commit Changes to Steam** (or **Discard**). Handles `StoreStats` / `UserAchievementStored` (`1103`) and `UserStatsStored` (`1102`) cleanly.
+- **Timed / Drip Achievement Unlocker:** Unlock selected ticked, pending, filtered, or all locked achievements gradually over configurable randomized intervals (`1–3600s`) with optional queue shuffling, live progress banner (**Pause** / **Resume** / **Stop Drip**), and automatic safety pauses if Steam closes or a game launches.
 - **JSON Backup & Restore:** Export any game's achievements and numeric stats to JSON (**Backup**) and **Restore** snapshots into pending review before committing.
 - **Numeric Stats Editor & Reset:** Dedicated **Stats** tab with search and schema-enforced range, increment-only, and server-protected validation, plus **Reset Stats** with explicit confirmation.
 
@@ -121,8 +122,8 @@ Compare the output hash against [`SHA256SUMS.txt`](https://github.com/efeartn/Ta
 - **Configurable System Tray & Close Behavior:** Choose smart tray-while-idling, always minimize to tray, or always exit via **Settings**.
 
 ### Lightweight Performance & Built-In Updates
-- **Obsidian Dark UI Built for Low-Spec PCs:** Compact 48px top header with segmented navigation (`Games` | `Achievements` | `Idler`), virtualized Cover Grid & Compact List toggle, zero GPU blur/drop-shadow effects, `Linear` bitmap scaling, page-bounded virtualization caching (`CacheLength="1"`), and 120ms debounced search.
-- **Compact Settings Drawer (`⚙`):** Live-switch 5 frozen-brush accent presets (`Indigo`, `Emerald`, `Sky`, `Violet`, `Amber`), enable **Low-RAM / Lite Mode** (shrinks LRU image caches from `220`/`320` at `320px`/`64px` down to `64`/`96` at `220px`/`48px`, caps prefetch, and hides secondary list/idler thumbnails), and clear image memory & disk caches anytime.
+- **Obsidian Glass UI Built to Scale Across Hardware:** Unified `52px` borderless header with segmented navigation (`Library` | `Manager` | `Idler`), virtualized Cover Grid & Compact List toggle, hardware-accelerated Skia transitions, embedded **Inter** font, crisp vector icons, and 120ms debounced search.
+- **Settings Drawer (`⚙`) & Low-RAM / Lite Mode:** Live-switch 5 accent themes (`Indigo`, `Emerald`, `Sky`, `Violet`, `Amber`) or enable **Low-RAM & Lite Mode** to immediately disable UI animations/transitions, turn off window blur (`Mica` / `AcrylicBlur`) and drop shadows, switch to solid obsidian surfaces, and shrink Skia LRU bitmap caches (`64`/`96` entries at `220px`/`48px`).
 - **Built-In Verified Auto-Updater:** Checks GitHub Releases on launch (toggleable), displays release notes & download progress, verifies **SHA-256** strictly against `SHA256SUMS.txt` over HTTPS, and applies matching Setup or Portable updates automatically.
 
 ---
@@ -133,8 +134,9 @@ Compare the output hash against [`SHA256SUMS.txt`](https://github.com/efeartn/Ta
 | --- | --- |
 | `Ctrl+K` | Open Quick Switcher (jump to any game or type a raw Steam AppID) |
 | `Ctrl+F` | Focus active view's search box (`Games`, `Achievements`, `Stats`, or `Idler` Picker) |
+| `Ctrl+A` *(Select Mode)* | Select all visible editable achievements when Select Mode is active |
 | `Enter` *(Quick Switcher)* | Open selected game in Achievements & Stats Manager |
-| `Shift+Enter` *(Quick Switcher)* | Toggle Idler on the selected game |
+| `Ctrl+Enter` *(Quick Switcher)* | Toggle Idler on the selected game |
 | `Enter` *(Inputs)* | Apply AppID, custom auto-stop minutes, or preset name input |
 | `F5` | Refresh local Steam library & metadata |
 | `Esc` | Close active modal (`Quick Switcher`, `Drip Unlocker`, `Reset Confirmation`, non-downloading `Update`) or Settings drawer |
@@ -157,7 +159,7 @@ Tally runs locally on your machine with **zero telemetry, zero analytics, and ze
 ## Architecture
 
 ```text
-Tally.exe (WPF UI / Parent Host)
+Tally.exe (Avalonia UI 11 + Skia Host)
  ├── Tally.Core (Cross-platform models, VDF parsers, library/metadata cache, backup, drip planner, updater, idler)
  └── Platform/Windows/ (Isolated behind Tally.Core/Abstractions/ interfaces)
       ├── WindowsJobObject             (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
@@ -165,9 +167,9 @@ Tally.exe (WPF UI / Parent Host)
       ├── WindowsSteamMetadataResolver (Transient --resolve-apps helper, appId = 0)
       ├── WindowsGameProcessGuard      (Zero-alloc CreateToolhelp32Snapshot VAC & game guard)
       ├── WindowsSteamLocator          (HKCU\Software\Valve\Steam discovery)
-      ├── WindowsFileDialogService     (JSON backup open/save dialogs)
+      ├── AvaloniaFileDialogService    (JSON backup open/save via StorageProvider)
       ├── WindowsUpdateApplier         (Setup installer launcher / atomic Win32 File.Replace)
-      └── WindowsTrayService           (System Tray status & Stop All actions)
+      └── WindowsTrayService           (Avalonia native TrayIcon status & Stop All actions)
             │
             ├──▶ Tally.exe --worker <AppID_1> ──▶ steamclient64.dll (SteamAppId = AppID_1)
             └──▶ Tally.exe --worker <AppID_N> ──▶ steamclient64.dll (SteamAppId = AppID_N)
@@ -189,8 +191,8 @@ Yes. Tally is 100% open-source under GNU GPLv3, compiled transparently from sour
 <details>
 <summary><strong>Setup Installer vs. Portable — which one should I choose?</strong></summary>
 
-- Pick **Setup** (`Tally-Setup-win-x64.exe`, ~48 MB) if you want a regular Windows app with a Start Menu shortcut, clean uninstaller, smaller download, and one-click installer updates.
-- Pick **Portable** (`Tally-Portable-win-x64.exe`, ~155 MB) if you want zero installation and a single executable you can move anywhere; built-in updates swap the `.exe` atomically in place.
+- Pick **Setup** (`Tally-Setup-win-x64.exe`) if you want a regular Windows app with a Start Menu shortcut, clean uninstaller, smaller LZMA2 download, and one-click installer updates.
+- Pick **Portable** (`Tally-Portable-win-x64.exe`, ~90.5 MB) if you want zero installation and a single executable you can move anywhere; built-in updates swap the `.exe` atomically in place.
 </details>
 
 <details>
@@ -220,7 +222,7 @@ On startup (after ~1.2 seconds, non-blocking) or when you click **Check for Upda
 - **Windows 10 / 11 (x64)**
 - **.NET 8 SDK** (`8.0.x`)
 - **Inno Setup 6** (optional; only required to compile `Tally-Setup-win-x64.exe`)
-- **Steam Desktop Client** installed locally (runtime only; all 79 unit/integration tests run headlessly without Steam)
+- **Steam Desktop Client** installed locally (runtime only; all 80 unit, headless Avalonia & integration tests run cleanly without Steam)
 
 ### Commands
 

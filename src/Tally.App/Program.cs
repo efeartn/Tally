@@ -1,4 +1,5 @@
 using System.Globalization;
+using Avalonia;
 using Tally.App.Worker;
 
 namespace Tally.App;
@@ -21,8 +22,12 @@ public static class Program
             return SteamWorkerHost.RunAsync(appId).GetAwaiter().GetResult();
         }
 
-        var app = new App();
-        app.InitializeComponent();
-        return app.Run();
+        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
+
+    public static AppBuilder BuildAvaloniaApp()
+        => AppBuilder.Configure<App>()
+            .UsePlatformDetect()
+            .WithInterFont()
+            .LogToTrace();
 }

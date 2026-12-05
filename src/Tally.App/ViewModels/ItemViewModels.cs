@@ -158,9 +158,13 @@ public sealed record GameRowGroup(IReadOnlyList<GameItemViewModel> Items);
 public sealed partial class AchievementItemViewModel : ObservableObject
 {
     private readonly Action<AchievementItemViewModel> _onUserToggled;
+    private readonly Action<AchievementItemViewModel>? _onBatchSelectionChanged;
     private bool _suppressCallbacks;
 
-    public AchievementItemViewModel(AchievementState state, Action<AchievementItemViewModel> onUserToggled)
+    public AchievementItemViewModel(
+        AchievementState state,
+        Action<AchievementItemViewModel> onUserToggled,
+        Action<AchievementItemViewModel>? onBatchSelectionChanged = null)
     {
         Id = state.Id;
         OriginalTitle = state.DisplayName;
@@ -175,6 +179,7 @@ public sealed partial class AchievementItemViewModel : ObservableObject
             : null;
 
         _onUserToggled = onUserToggled;
+        _onBatchSelectionChanged = onBatchSelectionChanged;
         _isAchieved = state.IsAchieved;
     }
 
@@ -188,6 +193,9 @@ public sealed partial class AchievementItemViewModel : ObservableObject
     public bool IsEditable => !IsProtected;
     public bool OriginalIsAchieved { get; private set; }
     public string? UnlockTimeText { get; private set; }
+
+    [ObservableProperty]
+    private bool _isSelectedForBatch;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayTitle))]
@@ -234,6 +242,28 @@ public sealed partial class AchievementItemViewModel : ObservableObject
         if (!_suppressCallbacks)
         {
             _onUserToggled(this);
+        }
+    }
+
+    partial void OnIsSelectedForBatchChanged(bool value)
+    {
+        if (value && IsProtected)
+        {
+            _suppressCallbacks = true;
+            try
+            {
+                IsSelectedForBatch = false;
+            }
+            finally
+            {
+                _suppressCallbacks = false;
+            }
+            return;
+        }
+
+        if (!_suppressCallbacks)
+        {
+            _onBatchSelectionChanged?.Invoke(this);
         }
     }
 

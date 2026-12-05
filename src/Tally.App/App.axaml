@@ -1,0 +1,29 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:Tally.App.Converters"
+             x:Class="Tally.App.App"
+             RequestedThemeVariant="Dark">
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://Tally/Themes/Colors.axaml" />
+                <ResourceInclude Source="avares://Tally/Themes/Icons.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <conv:InverseBoolConverter x:Key="InverseBoolConverter" />
+            <conv:NullOrEmptyToBoolConverter x:Key="NullOrEmptyToBoolConverter" />
+            <conv:NullOrEmptyToBoolConverter x:Key="InvertNullOrEmptyToBoolConverter" Invert="True" />
+            <conv:EnumEqualsConverter x:Key="EnumEqualsConverter" />
+            <conv:FilePathToBitmapConverter x:Key="FilePathToBitmapConverter" />
+            <conv:EqualsMultiConverter x:Key="EqualsMultiConverter" />
+            <conv:BoolToDoubleConverter x:Key="BoolToDoubleConverter" TrueValue="1.0" FalseValue="0.0" />
+        </ResourceDictionary>
+    </Application.Resources>
+
+    <Application.Styles>
+        <FluentTheme />
+        <StyleInclude Source="avares://Tally/Themes/Styles.axaml" />
+    </Application.Styles>
+
+</Application>

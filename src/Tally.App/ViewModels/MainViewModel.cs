@@ -165,9 +165,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<QuickSwitcherItem> QuickSwitcherResults { get; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowManagerFooter))]
     private AppSection _activeSection = AppSection.Library;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowBatchSelectBar))]
     private ManagerSubTabKind _managerSubTab = ManagerSubTabKind.Achievements;
 
     [ObservableProperty]
@@ -242,6 +244,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedGame))]
+    [NotifyPropertyChangedFor(nameof(SelectedGameAppIdText))]
+    [NotifyPropertyChangedFor(nameof(ShowBatchSelectBar))]
     [NotifyCanExecuteChangedFor(nameof(CommitChangesCommand))]
     [NotifyCanExecuteChangedFor(nameof(RequestResetStatsCommand))]
     [NotifyCanExecuteChangedFor(nameof(UnlockAllCommand))]
@@ -261,6 +265,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _isSelectedGameIdling;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowBatchSelectBar))]
     [NotifyCanExecuteChangedFor(nameof(UnlockAllCommand))]
     [NotifyCanExecuteChangedFor(nameof(LockAllCommand))]
     [NotifyCanExecuteChangedFor(nameof(CommitChangesCommand))]
@@ -268,6 +273,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(ExportBackupCommand))]
     [NotifyCanExecuteChangedFor(nameof(ImportBackupCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenDripModalCommand))]
+    [NotifyCanExecuteChangedFor(nameof(BatchUnlockSelectedCommand))]
+    [NotifyCanExecuteChangedFor(nameof(BatchLockSelectedCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenDripForSelectedCommand))]
     private bool _isLoadingGame;
 
     [ObservableProperty]
@@ -286,6 +294,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _revealHiddenAchievements;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowBatchSelectBar))]
+    private bool _isAchievementSelectMode;
+
+    private bool _suppressBatchSelectionCountUpdate;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedBatchAchievements))]
+    [NotifyPropertyChangedFor(nameof(BatchUnlockButtonText))]
+    [NotifyPropertyChangedFor(nameof(BatchLockButtonText))]
+    [NotifyPropertyChangedFor(nameof(BatchSelectionSummaryText))]
+    [NotifyCanExecuteChangedFor(nameof(BatchUnlockSelectedCommand))]
+    [NotifyCanExecuteChangedFor(nameof(BatchLockSelectedCommand))]
+    private int _selectedBatchCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedBatchLocked))]
+    [NotifyPropertyChangedFor(nameof(BatchDripButtonText))]
+    [NotifyPropertyChangedFor(nameof(BatchSelectionSummaryText))]
+    [NotifyCanExecuteChangedFor(nameof(OpenDripForSelectedCommand))]
+    private int _selectedBatchLockedCount;
 
     [ObservableProperty]
     private string _achievementSummaryText = string.Empty;
@@ -396,18 +426,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private int _pendingUnlockCountForDrip;
 
     [ObservableProperty]
+    private int _selectedBatchCountForDrip;
+
+    [ObservableProperty]
     private int _filteredLockedCountForDrip;
 
     [ObservableProperty]
     private int _allLockedCountForDrip;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowBatchSelectBar))]
     [NotifyCanExecuteChangedFor(nameof(CommitChangesCommand))]
     [NotifyCanExecuteChangedFor(nameof(UnlockAllCommand))]
     [NotifyCanExecuteChangedFor(nameof(LockAllCommand))]
     [NotifyCanExecuteChangedFor(nameof(RequestResetStatsCommand))]
     [NotifyCanExecuteChangedFor(nameof(ImportBackupCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenDripModalCommand))]
+    [NotifyCanExecuteChangedFor(nameof(BatchUnlockSelectedCommand))]
+    [NotifyCanExecuteChangedFor(nameof(BatchLockSelectedCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenDripForSelectedCommand))]
     private bool _isDripUnlockRunning;
 
     [ObservableProperty]
@@ -497,9 +534,26 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string ActiveDefaultAutoStopLabel => SelectedDefaultAutoStopMinutes <= 0 ? "Off" : $"{SelectedDefaultAutoStopMinutes}m";
     public bool HasHiddenGames => HiddenGamesCount > 0;
     public bool IsHiddenFilterActive => LibraryFilter == LibraryFilterKind.Hidden;
+    public string SelectedGameAppIdText => SelectedGameAppId > 0 ? $"#{SelectedGameAppId}" : string.Empty;
+    public bool ShowBatchSelectBar =>
+        IsAchievementSelectMode &&
+        HasSelectedGame &&
+        !IsLoadingGame &&
+        !IsDripUnlockRunning &&
+        ManagerSubTab == ManagerSubTabKind.Achievements;
+    public bool HasSelectedBatchAchievements => SelectedBatchCount > 0;
+    public bool HasSelectedBatchLocked => SelectedBatchLockedCount > 0;
+    public string BatchUnlockButtonText => SelectedBatchCount > 0 ? $"Unlock Selected ({SelectedBatchCount})" : "Unlock Selected";
+    public string BatchLockButtonText => SelectedBatchCount > 0 ? $"Lock Selected ({SelectedBatchCount})" : "Lock Selected";
+    public string BatchDripButtonText => SelectedBatchLockedCount > 0 ? $"Drip Selected ({SelectedBatchLockedCount})" : "Drip Selected";
+    public string BatchSelectionSummaryText => SelectedBatchCount == 0
+        ? "Tick achievements below to apply batch edits or timed drip unlocks."
+        : $"{SelectedBatchCount} ticked ({SelectedBatchLockedCount} locked)";
     public string DripPauseButtonLabel => IsDripUnlockPaused ? "Resume" : "Pause";
     public bool HasAvailableUpdate => AvailableUpdate is not null;
-    public bool ShowManagerFooter => HasPendingChanges || IsCommitting || !string.IsNullOrWhiteSpace(StatusFeedbackText);
+    public bool ShowManagerFooter =>
+        ActiveSection == AppSection.Achievements &&
+        (HasPendingChanges || IsCommitting || !string.IsNullOrWhiteSpace(StatusFeedbackText));
 
     public string UpdateAssetSizeText => AvailableUpdate is { AssetSizeBytes: > 0 } u
         ? string.Create(CultureInfo.InvariantCulture, $"{u.AssetSizeBytes / (1024.0 * 1024.0):0.0} MB")
@@ -942,7 +996,153 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             return;
         }
+
+        if (IsAchievementSelectMode)
+        {
+            item.IsSelectedForBatch = !item.IsSelectedForBatch;
+            return;
+        }
+
         item.IsAchieved = !item.IsAchieved;
+    }
+
+    [RelayCommand]
+    private void ToggleAchievementSelectMode()
+    {
+        IsAchievementSelectMode = !IsAchievementSelectMode;
+    }
+
+    [RelayCommand]
+    private void ToggleAchievementBatchSelection(AchievementItemViewModel? item)
+    {
+        if (item is null || !item.IsEditable || IsDripUnlockRunning)
+        {
+            return;
+        }
+
+        item.IsSelectedForBatch = !item.IsSelectedForBatch;
+    }
+
+    [RelayCommand]
+    private void SelectAllVisibleAchievements()
+    {
+        if (FilteredAchievements.Count == 0)
+        {
+            return;
+        }
+
+        _suppressBatchSelectionCountUpdate = true;
+        try
+        {
+            foreach (var item in FilteredAchievements)
+            {
+                if (item.IsEditable)
+                {
+                    item.IsSelectedForBatch = true;
+                }
+            }
+        }
+        finally
+        {
+            _suppressBatchSelectionCountUpdate = false;
+        }
+
+        UpdateBatchSelectionCounts();
+    }
+
+    [RelayCommand]
+    private void ClearAchievementSelection()
+    {
+        _suppressBatchSelectionCountUpdate = true;
+        try
+        {
+            foreach (var item in _allAchievements)
+            {
+                if (item.IsSelectedForBatch)
+                {
+                    item.IsSelectedForBatch = false;
+                }
+            }
+        }
+        finally
+        {
+            _suppressBatchSelectionCountUpdate = false;
+        }
+
+        UpdateBatchSelectionCounts();
+    }
+
+    private bool CanBatchUnlockOrLock() =>
+        CanBulkEditAchievements() && SelectedBatchCount > 0;
+
+    [RelayCommand(CanExecute = nameof(CanBatchUnlockOrLock))]
+    private void BatchUnlockSelected()
+    {
+        if (!CanBatchUnlockOrLock())
+        {
+            return;
+        }
+
+        int stagedCount = 0;
+        foreach (var item in _allAchievements)
+        {
+            if (item.IsSelectedForBatch && item.IsEditable && _sessionEditor.SetAchievement(item.Id, true))
+            {
+                stagedCount++;
+            }
+        }
+
+        SyncAchievementRowsFromEditor();
+        UpdatePendingStateSummary();
+        UpdateBatchSelectionCounts();
+        if (stagedCount > 0)
+        {
+            StatusFeedbackText = $"Staged unlock for {stagedCount} selected achievement(s).";
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanBatchUnlockOrLock))]
+    private void BatchLockSelected()
+    {
+        if (!CanBatchUnlockOrLock())
+        {
+            return;
+        }
+
+        int stagedCount = 0;
+        foreach (var item in _allAchievements)
+        {
+            if (item.IsSelectedForBatch && item.IsEditable && _sessionEditor.SetAchievement(item.Id, false))
+            {
+                stagedCount++;
+            }
+        }
+
+        SyncAchievementRowsFromEditor();
+        UpdatePendingStateSummary();
+        UpdateBatchSelectionCounts();
+        if (stagedCount > 0)
+        {
+            StatusFeedbackText = $"Staged lock for {stagedCount} selected achievement(s).";
+        }
+    }
+
+    private bool CanOpenDripForSelected() =>
+        CanBulkEditAchievements() && SelectedBatchLockedCount > 0;
+
+    [RelayCommand(CanExecute = nameof(CanOpenDripForSelected))]
+    private void OpenDripForSelected()
+    {
+        if (!CanOpenDripForSelected())
+        {
+            return;
+        }
+
+        OpenDripModal();
+        if (IsDripModalOpen)
+        {
+            DripTarget = DripTargetKind.SelectedBatch;
+        }
     }
 
     [RelayCommand]
@@ -1377,6 +1577,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ExportBackupCommand.NotifyCanExecuteChanged();
         ImportBackupCommand.NotifyCanExecuteChanged();
         OpenDripModalCommand.NotifyCanExecuteChanged();
+        BatchUnlockSelectedCommand.NotifyCanExecuteChanged();
+        BatchLockSelectedCommand.NotifyCanExecuteChanged();
+        OpenDripForSelectedCommand.NotifyCanExecuteChanged();
     }
 
     private bool CanBulkEditAchievements() =>
@@ -1464,6 +1667,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             UpdateAchievementSummary();
             UpdatePendingStateSummary();
+            UpdateBatchSelectionCounts();
             ApplyAchievementFilter();
             StatusFeedbackText = $"Saved {result.AppliedAchievements} achievement(s) and {result.AppliedStats} stat(s) to Steam.";
         }
@@ -1545,7 +1749,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             snapshot.AppId,
             SelectedGameTitle,
             _timeProvider.UtcNow);
-        string? filePath = _fileDialogService.ShowSaveJsonDialog(
+        string? filePath = await _fileDialogService.ShowSaveJsonDialogAsync(
             "Export Achievements & Stats Backup",
             suggested);
 
@@ -1582,7 +1786,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        string? filePath = _fileDialogService.ShowOpenJsonDialog("Restore Achievements & Stats Backup");
+        string? filePath = await _fileDialogService.ShowOpenJsonDialogAsync("Restore Achievements & Stats Backup");
         if (string.IsNullOrWhiteSpace(filePath))
         {
             return;
@@ -1663,10 +1867,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             !a.OriginalIsAchieved &&
             _sessionEditor.PendingAchievements.TryGetValue(a.Id, out bool p) &&
             p);
+        SelectedBatchCountForDrip = _allAchievements.Count(a => a.IsEditable && !a.OriginalIsAchieved && a.IsSelectedForBatch);
         FilteredLockedCountForDrip = FilteredAchievements.Count(a => a.IsEditable && !a.OriginalIsAchieved);
         AllLockedCountForDrip = _allAchievements.Count(a => a.IsEditable && !a.OriginalIsAchieved);
 
-        if (PendingUnlockCountForDrip > 0)
+        if (SelectedBatchCountForDrip > 0)
+        {
+            DripTarget = DripTargetKind.SelectedBatch;
+        }
+        else if (PendingUnlockCountForDrip > 0)
         {
             DripTarget = DripTargetKind.PendingUnlocks;
         }
@@ -1727,6 +1936,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         IEnumerable<string> rawIds = DripTarget switch
         {
+            DripTargetKind.SelectedBatch => _allAchievements
+                .Where(a => a.IsEditable && !a.OriginalIsAchieved && a.IsSelectedForBatch)
+                .Select(a => a.Id),
             DripTargetKind.PendingUnlocks => _allAchievements
                 .Where(a => a.IsEditable && !a.OriginalIsAchieved && _sessionEditor.PendingAchievements.TryGetValue(a.Id, out bool p) && p)
                 .Select(a => a.Id),
@@ -1911,6 +2123,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     DripProgressPercent = total > 0 ? Math.Round(capturedCompleted * 100.0 / total, 1) : 100;
                     UpdateAchievementSummary();
                     UpdatePendingStateSummary();
+                    UpdateBatchSelectionCounts();
                     ApplyAchievementFilter();
                 });
             }
@@ -2379,6 +2592,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (IsSettingsDrawerOpen)
         {
             IsSettingsDrawerOpen = false;
+            return;
+        }
+
+        if (IsAchievementSelectMode)
+        {
+            IsAchievementSelectMode = false;
         }
     }
 
@@ -2551,10 +2770,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             SelectedGameTitle = snapshot.GameName;
         }
 
+        IsAchievementSelectMode = false;
         _allAchievements.Clear();
         foreach (var ach in snapshot.Achievements)
         {
-            var vm = new AchievementItemViewModel(ach, OnAchievementItemToggled)
+            var vm = new AchievementItemViewModel(ach, OnAchievementItemToggled, OnAchievementBatchSelectionChanged)
             {
                 RevealHidden = RevealHiddenAchievements,
             };
@@ -2571,8 +2791,46 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         HasStatValidationErrors = false;
         UpdateAchievementSummary();
         UpdatePendingStateSummary();
+        UpdateBatchSelectionCounts();
         ApplyAchievementFilter();
         ApplyStatsFilter();
+    }
+
+    partial void OnIsAchievementSelectModeChanged(bool value)
+    {
+        if (!value)
+        {
+            ClearAchievementSelection();
+        }
+    }
+
+    private void OnAchievementBatchSelectionChanged(AchievementItemViewModel item)
+    {
+        if (!_suppressBatchSelectionCountUpdate)
+        {
+            UpdateBatchSelectionCounts();
+        }
+    }
+
+    private void UpdateBatchSelectionCounts()
+    {
+        int selected = 0;
+        int selectedLocked = 0;
+        foreach (var item in _allAchievements)
+        {
+            if (item.IsEditable && item.IsSelectedForBatch)
+            {
+                selected++;
+                if (!item.OriginalIsAchieved)
+                {
+                    selectedLocked++;
+                }
+            }
+        }
+
+        SelectedBatchCount = selected;
+        SelectedBatchLockedCount = selectedLocked;
+        SelectedBatchCountForDrip = selectedLocked;
     }
 
     private void OnAchievementItemToggled(AchievementItemViewModel item)
@@ -3173,7 +3431,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         var ver = asm.GetName().Version;
-        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.3.0";
+        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.4.0";
     }
 
     public void Dispose()

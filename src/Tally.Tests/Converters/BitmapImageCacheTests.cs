@@ -1,6 +1,6 @@
-using System.IO;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
+using Avalonia.Headless.XUnit;
+using Avalonia.Media.Imaging;
+using SkiaSharp;
 using Tally.App.Converters;
 using Xunit;
 
@@ -16,8 +16,8 @@ public sealed class BitmapImageCacheTests : IDisposable
         Directory.CreateDirectory(_rootDir);
     }
 
-    [Fact]
-    public void GetOrLoad_DecodesRealImageViaStream_IncludingHashDirectory_AndFreezes()
+    [AvaloniaFact]
+    public void GetOrLoad_DecodesRealImageViaStream_IncludingHashDirectory()
     {
         string hashDir = Path.Combine(_rootDir, "Game#Title");
         Directory.CreateDirectory(hashDir);
@@ -25,16 +25,15 @@ public sealed class BitmapImageCacheTests : IDisposable
         WriteSolidPng(pngPath, width: 16, height: 8);
 
         var cache = new BitmapImageCache(maxEntries: 16, decodePixelWidth: 8);
-        BitmapSource? first = cache.GetOrLoad(pngPath);
-        BitmapSource? second = cache.GetOrLoad(pngPath);
+        Bitmap? first = cache.GetOrLoad(pngPath);
+        Bitmap? second = cache.GetOrLoad(pngPath);
 
         Assert.NotNull(first);
-        Assert.True(first!.IsFrozen);
-        Assert.Equal(8, first.PixelWidth);
+        Assert.Equal(8, first!.PixelSize.Width);
         Assert.Same(first, second);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void GetOrLoad_DecodesJpegAndEvictsOldestAtLruBound()
     {
         var cache = new BitmapImageCache(maxEntries: 16, decodePixelWidth: 10);
@@ -47,22 +46,22 @@ public sealed class BitmapImageCacheTests : IDisposable
             paths.Add(p);
         }
 
-        BitmapSource? first = cache.GetOrLoad(paths[0]);
+        Bitmap? first = cache.GetOrLoad(paths[0]);
         Assert.NotNull(first);
-        Assert.Equal(10, first!.PixelWidth);
+        Assert.Equal(10, first!.PixelSize.Width);
 
         for (int i = 1; i < 17; i++)
         {
             Assert.NotNull(cache.GetOrLoad(paths[i]));
         }
 
-        // Oldest entry was evicted when inserting the 17th entry into a 16-entry cache, so re-loading decodes a fresh frozen instance
-        BitmapSource? reloaded = cache.GetOrLoad(paths[0]);
+        // Oldest entry was evicted when inserting the 17th entry into a 16-entry cache, so re-loading decodes a fresh Bitmap.
+        Bitmap? reloaded = cache.GetOrLoad(paths[0]);
         Assert.NotNull(reloaded);
         Assert.NotSame(first, reloaded);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void GetOrLoad_ReturnsNullGracefully_WhenFileIsMissingOrCorrupt()
     {
         string corruptPath = Path.Combine(_rootDir, "corrupt.jpg");
@@ -77,7 +76,7 @@ public sealed class BitmapImageCacheTests : IDisposable
         Assert.Null(cache.GetOrLoad(corruptPath));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Configure_TrimsOnShrink_AndResetsOnDecodeWidthChange()
     {
         var cache = new BitmapImageCache(maxEntries: 20, decodePixelWidth: 16);
@@ -90,6 +89,7 @@ public sealed class BitmapImageCacheTests : IDisposable
             paths.Add(p);
             Assert.NotNull(cache.GetOrLoad(p));
         }
+
         Assert.Equal(20, cache.Count);
 
         // Shrinking maxEntries with same width trims down cleanly
@@ -102,9 +102,9 @@ public sealed class BitmapImageCacheTests : IDisposable
         Assert.Equal(12, cache.DecodePixelWidth);
         Assert.Equal(0, cache.Count);
 
-        var redecoded = cache.GetOrLoad(paths[0]);
+        Bitmap? redecoded = cache.GetOrLoad(paths[0]);
         Assert.NotNull(redecoded);
-        Assert.Equal(12, redecoded!.PixelWidth);
+        Assert.Equal(12, redecoded!.PixelSize.Width);
 
         try
         {
@@ -125,38 +125,22 @@ public sealed class BitmapImageCacheTests : IDisposable
 
     private static void WriteSolidPng(string path, int width, int height)
     {
-        byte[] pixels = new byte[width * height * 4];
-        for (int i = 0; i < pixels.Length; i += 4)
-        {
-            pixels[i] = 0xE5;
-            pixels[i + 1] = 0x46;
-            pixels[i + 2] = 0x4F;
-            pixels[i + 3] = 0xFF;
-        }
-
-        var source = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(source));
-        using var fs = File.Create(path);
-        encoder.Save(fs);
+        using var bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        bitmap.Erase(new SKColor(0x63, 0x66, 0xF1, 0xFF));
+        using var image = SKImage.FromBitmap(bitmap);
+        using SKData encoded = image.Encode(SKEncodedImageFormat.Png, 100);
+        using FileStream fs = File.Create(path);
+        encoded.SaveTo(fs);
     }
 
     private static void WriteSolidJpeg(string path, int width, int height)
     {
-        byte[] pixels = new byte[width * height * 4];
-        for (int i = 0; i < pixels.Length; i += 4)
-        {
-            pixels[i] = 0x10;
-            pixels[i + 1] = 0xB9;
-            pixels[i + 2] = 0x81;
-            pixels[i + 3] = 0xFF;
-        }
-
-        var source = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
-        var encoder = new JpegBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(source));
-        using var fs = File.Create(path);
-        encoder.Save(fs);
+        using var bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Opaque);
+        bitmap.Erase(new SKColor(0x10, 0xB9, 0x81, 0xFF));
+        using var image = SKImage.FromBitmap(bitmap);
+        using SKData encoded = image.Encode(SKEncodedImageFormat.Jpeg, 95);
+        using FileStream fs = File.Create(path);
+        encoded.SaveTo(fs);
     }
 
     public void Dispose()

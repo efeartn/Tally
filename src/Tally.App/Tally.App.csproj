@@ -4,26 +4,23 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <AssemblyName>Tally</AssemblyName>
     <RootNamespace>Tally.App</RootNamespace>
-    <UseWPF>true</UseWPF>
-    <UseWindowsForms>true</UseWindowsForms>
-    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
-    <StartupObject>Tally.App.Program</StartupObject>
     <ApplicationIcon>..\..\assets\tally.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>12</LangVersion>
     <PlatformTarget>x64</PlatformTarget>
+    <StartupObject>Tally.App.Program</StartupObject>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <AssemblyTitle>Tally</AssemblyTitle>
     <Description>Fast, lightweight, pure-local Steam Achievement Manager &amp; Multi-Game Idler for Windows (GNU GPLv3)</Description>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Prevent WinForms/GDI implicit usings from colliding with WPF types -->
-    <Using Remove="System.Windows.Forms" />
-    <Using Remove="System.Drawing" />
-  </ItemGroup>
-
-  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
   </ItemGroup>
 
@@ -32,8 +29,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Resource Include="..\..\assets\tally.ico" Link="Assets\tally.ico" />
-    <Resource Include="..\..\assets\tally-64.png" Link="Assets\tally-64.png" />
-    <EmbeddedResource Include="..\..\assets\tally.ico" LogicalName="Tally.App.Assets.tally.ico" />
+    <AvaloniaResource Include="..\..\assets\tally.ico" Link="Assets\tally.ico" />
+    <AvaloniaResource Include="..\..\assets\tally-64.png" Link="Assets\tally-64.png" />
+    <AvaloniaResource Include="..\..\assets\tally-128.png" Link="Assets\tally-128.png" />
   </ItemGroup>
 </Project>

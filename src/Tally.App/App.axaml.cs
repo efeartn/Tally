@@ -1,12 +1,14 @@
 using System.ComponentModel;
-using System.Windows;
-using System.Windows.Threading;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using Tally.App.Converters;
 using Tally.App.Platform.Windows;
 using Tally.App.Themes;
 using Tally.App.ViewModels;
 using Tally.App.Views;
-using Tally.Core.Abstractions;
 using Tally.Core.Library;
 using Tally.Core.Services;
 using Tally.Core.Settings;
@@ -14,28 +16,42 @@ using Tally.Core.Updates;
 
 namespace Tally.App;
 
-public partial class App : Application
+public sealed partial class App : Application
 {
     private WindowsWorkerSupervisor? _workerSupervisor;
     private IdlerCoordinator? _idlerCoordinator;
-    private LocalArtworkCacheService? _artworkCache;
-    private GitHubUpdateService? _updateService;
     private WindowsTrayService? _trayService;
     private MainViewModel? _mainViewModel;
     private MainWindow? _mainWindow;
     private DispatcherTimer? _environmentTimer;
     private DispatcherTimer? _idlerTimer;
+    private GitHubUpdateService? _updateService;
+    private LocalArtworkCacheService? _artworkCache;
     private int _envTickCount;
     private bool _isIdlerTickRunning;
     private bool _cleanedUp;
 
-    protected override void OnStartup(StartupEventArgs e)
+    public override void Initialize()
     {
-        base.OnStartup(e);
+        AvaloniaXamlLoader.Load(this);
+    }
 
-        AppDomain.CurrentDomain.UnhandledException += (_, _) => EmergencyCleanupWorkers();
-        DispatcherUnhandledException += OnDispatcherUnhandledException;
+    public override void OnFrameworkInitializationCompleted()
+    {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            AppDomain.CurrentDomain.UnhandledException += (_, _) => EmergencyCleanupWorkers();
+            desktop.Exit += (_, _) => CleanupResources();
 
+            InitializeDesktopSession(desktop);
+        }
+
+        base.OnFrameworkInitializationCompleted();
+    }
+
+    private void InitializeDesktopSession(IClassicDesktopStyleApplicationLifetime desktop)
+    {
         var steamLocator = new WindowsSteamLocator();
         var libraryScanner = new SteamLibraryScanner();
         var processGuard = new WindowsGameProcessGuard();
@@ -43,7 +59,7 @@ public partial class App : Application
         var metadataCache = new LocalMetadataCache();
         var settingsStore = new AppSettingsStore();
         var updateApplier = new WindowsUpdateApplier();
-        var fileDialogService = new WindowsFileDialogService();
+        var fileDialogService = new AvaloniaFileDialogService(() => _mainWindow);
 
         _artworkCache = new LocalArtworkCacheService();
         _updateService = new GitHubUpdateService();
@@ -63,110 +79,98 @@ public partial class App : Application
             settingsStore,
             _updateService,
             updateApplier,
-            SystemTimeProvider.Instance,
-            action =>
+            timeProvider: null,
+            dispatchToUi: action =>
             {
-                if (Dispatcher.CheckAccess())
+                if (Dispatcher.UIThread.CheckAccess())
                 {
                     action();
                 }
                 else
                 {
-                    Dispatcher.BeginInvoke(action);
+                    Dispatcher.UIThread.Post(action);
                 }
             },
-            fileDialogService,
-            preset => ThemeAccentManager.ApplyAccent(preset),
-            lowRam => BitmapImageCache.ApplyLowRamMode(lowRam),
-            () =>
+            fileDialogService: fileDialogService,
+            applyAccentCallback: preset => ThemeAccentManager.ApplyAccent(preset, Resources),
+            applyLowRamCallback: ApplyLowRamModeToApp,
+            clearImageMemoryCacheCallback: () =>
             {
                 BitmapImageCache.Headers.Clear();
                 BitmapImageCache.Icons.Clear();
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized);
             });
 
         _mainViewModel.TrayStatusChanged += (_, status) =>
             _trayService.UpdateStatus(status.IdlingCount, status.IsSteamConnected);
         _mainViewModel.PropertyChanged += OnMainViewModelPropertyChanged;
-        _mainViewModel.ExitForUpdateRequested += (_, _) => Dispatcher.BeginInvoke(ExitApplication);
+        _mainViewModel.ExitForUpdateRequested += (_, _) => Dispatcher.UIThread.Post(ExitApplication);
 
         _mainWindow = new MainWindow(_mainViewModel);
+        _mainWindow.ApplyLowRamMode(_mainViewModel.LowRamMode);
+        desktop.MainWindow = _mainWindow;
 
         _mainViewModel.MinimizeToTrayRequested += (_, _) => MinimizeToTray(showNotification: true);
-        _trayService.OpenRequested += (_, _) => RestoreMainWindow();
-        _trayService.StopAllRequested += async (_, _) =>
+        _trayService.OpenRequested += (_, _) => Dispatcher.UIThread.Post(RestoreMainWindow);
+        _trayService.StopAllRequested += (_, _) => Dispatcher.UIThread.Post(async () =>
         {
-            try
+            if (_mainViewModel is not null && _mainViewModel.StopAllIdlingCommand.CanExecute(null))
             {
-                if (_idlerCoordinator is not null)
-                {
-                    await _idlerCoordinator.StopAllAsync();
-                }
+                await _mainViewModel.StopAllIdlingCommand.ExecuteAsync(null);
             }
-            catch
-            {
-                // Keep tray thread safe against supervisor shutdown exceptions.
-            }
-        };
-        _trayService.ExitRequested += (_, _) => ExitApplication();
+        });
+        _trayService.ExitRequested += (_, _) => Dispatcher.UIThread.Post(ExitApplication);
 
         _mainViewModel.Initialize();
-        _mainWindow.Show();
 
-        // Background off-UI-thread environment polling: Steam status every 5s, process guard every 10s.
-        _environmentTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+        _environmentTimer = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) =>
         {
-            Interval = TimeSpan.FromSeconds(5),
-        };
-        _environmentTimer.Tick += (_, _) =>
-        {
-            bool scanProcesses = (++_envTickCount % 2) == 0;
+            _envTickCount++;
+            bool scanProcesses = _envTickCount % 2 == 0;
             _ = _mainViewModel?.PollEnvironmentAsync(includeProcessScan: scanProcesses);
-        };
+        });
         _environmentTimer.Start();
 
         // 1s idler timer ONLY ticks while at least one game is actively idling (0% idle CPU overhead).
-        _idlerTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
-        {
-            Interval = TimeSpan.FromSeconds(1),
-        };
-        _idlerTimer.Tick += async (_, _) =>
+        _idlerTimer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, async (_, _) =>
         {
             if (_isIdlerTickRunning || _mainViewModel is null)
             {
                 return;
             }
+
             _isIdlerTickRunning = true;
             try
             {
                 await _mainViewModel.TickIdlerTimersAsync();
             }
-            catch
-            {
-                // Ignore transient tick errors during shutdown.
-            }
             finally
             {
                 _isIdlerTickRunning = false;
             }
-        };
+        });
 
-        // Check GitHub Releases automatically in the background shortly after startup.
-        _ = CheckUpdatesAfterStartupAsync();
-    }
-
-    private async Task CheckUpdatesAfterStartupAsync()
-    {
-        try
+        _mainWindow.Show();
+        _ = Task.Run(async () =>
         {
-            await Task.Delay(1200).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromSeconds(1.8)).ConfigureAwait(false);
             if (!_cleanedUp && _mainViewModel is not null)
             {
                 await _mainViewModel.CheckForUpdatesOnStartupAsync().ConfigureAwait(false);
             }
-        }
-        catch
+        });
+    }
+
+    private void ApplyLowRamModeToApp(bool lowRamMode)
+    {
+        BitmapImageCache.ApplyLowRamMode(lowRamMode);
+        if (Dispatcher.UIThread.CheckAccess())
         {
-            // Never interrupt startup on offline update check.
+            _mainWindow?.ApplyLowRamMode(lowRamMode);
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(() => _mainWindow?.ApplyLowRamMode(lowRamMode));
         }
     }
 
@@ -197,7 +201,7 @@ public partial class App : Application
         {
             string msg = _mainViewModel.ActiveIdlerCount > 0
                 ? $"Idling {_mainViewModel.ActiveIdlerCount} game(s) in the background."
-                : "Tally is minimized to the system tray.";
+                : "Running in the background. Right-click the tray icon to open or exit.";
             _trayService?.ShowBalloon("Tally", msg);
         }
     }
@@ -214,6 +218,7 @@ public partial class App : Application
         {
             _mainWindow.WindowState = WindowState.Normal;
         }
+
         _mainWindow.Activate();
     }
 
@@ -221,25 +226,10 @@ public partial class App : Application
     {
         _mainWindow?.AllowRealClose();
         CleanupResources();
-        Shutdown();
-    }
-
-    protected override void OnExit(ExitEventArgs e)
-    {
-        CleanupResources();
-        base.OnExit(e);
-    }
-
-    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
-    {
-        EmergencyCleanupWorkers();
-        MessageBox.Show(
-            $"Tally encountered an unexpected error and closed all worker sessions safely.\n\n{e.Exception.Message}",
-            "Tally Error",
-            MessageBoxButton.OK,
-            MessageBoxImage.Error);
-        e.Handled = true;
-        ExitApplication();
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            desktop.Shutdown();
+        }
     }
 
     private void CleanupResources()
@@ -248,16 +238,20 @@ public partial class App : Application
         {
             return;
         }
-        _cleanedUp = true;
 
+        _cleanedUp = true;
         _environmentTimer?.Stop();
         _idlerTimer?.Stop();
+
         if (_mainViewModel is not null)
         {
             _mainViewModel.PropertyChanged -= OnMainViewModelPropertyChanged;
             _mainViewModel.Dispose();
         }
+
         _trayService?.Dispose();
+        _updateService?.Dispose();
+        _artworkCache?.Dispose();
 
         try
         {
@@ -276,9 +270,6 @@ public partial class App : Application
         {
             // Ignore shutdown timeout.
         }
-
-        _updateService?.Dispose();
-        _artworkCache?.Dispose();
     }
 
     private void EmergencyCleanupWorkers()

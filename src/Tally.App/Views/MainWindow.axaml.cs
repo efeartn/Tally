@@ -1,0 +1,402 @@
+using System.ComponentModel;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Tally.App.ViewModels;
+using Tally.Core.Settings;
+
+namespace Tally.App.Views;
+
+public sealed partial class MainWindow : Window
+{
+    private readonly MainViewModel? _viewModel;
+    private bool _allowRealClose;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+    }
+
+    public MainWindow(MainViewModel viewModel)
+    {
+        _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+        DataContext = viewModel;
+        InitializeComponent();
+
+        viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        Opened += (_, _) => ViewModel?.UpdateViewportWidth(Bounds.Width);
+        SizeChanged += OnWindowSizeChanged;
+        KeyDown += OnWindowKeyDown;
+        Closing += OnWindowClosing;
+        Closed += (_, _) => viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+
+        ApplyLowRamMode(viewModel.LowRamMode);
+    }
+
+    public MainViewModel? ViewModel => _viewModel ?? DataContext as MainViewModel;
+
+    public void AllowRealClose() => _allowRealClose = true;
+
+    public void ApplyLowRamAppearance(bool lowRamMode) => ApplyLowRamMode(lowRamMode);
+
+    public void ApplyLowRamMode(bool lowRamMode)
+    {
+        Classes.Set("low-ram", lowRamMode);
+        TransparencyLevelHint = lowRamMode
+            ? [WindowTransparencyLevel.None]
+            : [WindowTransparencyLevel.Mica, WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.None];
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.LowRamMode) && ViewModel is { } vm)
+        {
+            ApplyLowRamMode(vm.LowRamMode);
+        }
+        else if (e.PropertyName == nameof(MainViewModel.IsQuickSwitcherOpen) && ViewModel is { IsQuickSwitcherOpen: true })
+        {
+            DispatcherFocusQuickSwitcher();
+        }
+    }
+
+    private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (_allowRealClose || Design.IsDesignMode)
+        {
+            return;
+        }
+
+        MainViewModel? vm = ViewModel;
+        if (vm is not null)
+        {
+            bool minimizeToTray = vm.CloseBehavior switch
+            {
+                CloseBehaviorKind.AlwaysMinimizeToTray => true,
+                CloseBehaviorKind.SmartTrayWhenIdling => vm.ActiveIdlerCount > 0,
+                _ => false,
+            };
+
+            if (minimizeToTray)
+            {
+                e.Cancel = true;
+                if (Application.Current is App tallyApp)
+                {
+                    tallyApp.MinimizeToTray(showNotification: true);
+                }
+                else
+                {
+                    Hide();
+                }
+
+                return;
+            }
+        }
+
+        if (Application.Current is App app)
+        {
+            e.Cancel = true;
+            app.ExitApplication();
+        }
+    }
+
+    private void OnWindowSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        ViewModel?.UpdateViewportWidth(e.NewSize.Width);
+    }
+
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
+    {
+        MainViewModel? vm = ViewModel;
+        if (vm is null)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Escape)
+        {
+            vm.HandleEscapeCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
+        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            return;
+        }
+
+        if (e.Key == Key.K)
+        {
+            vm.OpenQuickSwitcherCommand.Execute(null);
+            DispatcherFocusQuickSwitcher();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.F)
+        {
+            FocusActiveSearchBox(vm);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.A &&
+            vm.ActiveSection == AppSection.Achievements &&
+            vm.ManagerSubTab == ManagerSubTabKind.Achievements &&
+            vm.IsAchievementSelectMode &&
+            e.Source is not TextBox)
+        {
+            vm.SelectAllVisibleAchievementsCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private void FocusActiveSearchBox(MainViewModel vm)
+    {
+        TextBox? target = vm.ActiveSection switch
+        {
+            AppSection.Library => LibrarySearchBox,
+            AppSection.Idler => IdlerPickerSearchBox,
+            AppSection.Achievements => vm.ManagerSubTab == ManagerSubTabKind.Stats
+                ? StatsSearchBox
+                : AchievementSearchBox,
+            _ => null,
+        };
+
+        target?.Focus();
+        target?.SelectAll();
+    }
+
+    private void DispatcherFocusQuickSwitcher()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            QuickSwitcherInput?.Focus();
+            QuickSwitcherInput?.SelectAll();
+        }, DispatcherPriority.Input);
+    }
+
+    private void OnHeaderPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        if (e.Source is Visual visual && IsInteractiveElement(visual))
+        {
+            return;
+        }
+
+        if (e.ClickCount >= 2)
+        {
+            ToggleWindowMaximize();
+            return;
+        }
+
+        BeginMoveDrag(e);
+    }
+
+    private void OnMinimizeWindowClick(object? sender, RoutedEventArgs e)
+        => WindowState = WindowState.Minimized;
+
+    private void OnMaximizeWindowClick(object? sender, RoutedEventArgs e)
+        => ToggleWindowMaximize();
+
+    private void OnCloseWindowClick(object? sender, RoutedEventArgs e)
+        => Close();
+
+    private void ToggleWindowMaximize()
+    {
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    private void OnOpenQuickSwitcherClick(object? sender, RoutedEventArgs e)
+    {
+        ViewModel?.OpenQuickSwitcherCommand.Execute(null);
+        DispatcherFocusQuickSwitcher();
+    }
+
+    private void OnQuickSwitcherInputKeyDown(object? sender, KeyEventArgs e)
+    {
+        MainViewModel? vm = ViewModel;
+        if (vm is null)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Down && vm.QuickSwitcherResults.Count > 0)
+        {
+            vm.SelectedQuickSwitcherIndex = Math.Min(vm.QuickSwitcherResults.Count - 1, vm.SelectedQuickSwitcherIndex + 1);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Up && vm.QuickSwitcherResults.Count > 0)
+        {
+            vm.SelectedQuickSwitcherIndex = Math.Max(0, vm.SelectedQuickSwitcherIndex - 1);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            {
+                vm.IdleQuickSwitcherItemCommand.Execute(null);
+            }
+            else
+            {
+                vm.ExecuteQuickSwitcherItemCommand.Execute(null);
+            }
+
+            e.Handled = true;
+        }
+    }
+
+    private void OnGameCardPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.Source is Visual visual && IsInteractiveElement(visual))
+        {
+            return;
+        }
+
+        if (sender is not Control { DataContext: GameItemViewModel game })
+        {
+            return;
+        }
+
+        PointerPointProperties props = e.GetCurrentPoint(this).Properties;
+        if (props.IsMiddleButtonPressed)
+        {
+            ViewModel?.ToggleIdleGameCommand.Execute(game.AppId);
+            e.Handled = true;
+        }
+        else if (props.IsLeftButtonPressed)
+        {
+            ViewModel?.OpenGameForManagementCommand.Execute(game.AppId);
+            e.Handled = true;
+        }
+    }
+
+    private void OnGameContextManageClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: GameItemViewModel game })
+        {
+            ViewModel?.OpenGameForManagementCommand.Execute(game.AppId);
+        }
+    }
+
+    private void OnGameContextIdleClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: GameItemViewModel game })
+        {
+            ViewModel?.ToggleIdleGameCommand.Execute(game.AppId);
+        }
+    }
+
+    private void OnGameContextFavoriteClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: GameItemViewModel game })
+        {
+            ViewModel?.ToggleFavoriteGameCommand.Execute(game.AppId);
+        }
+    }
+
+    private void OnGameContextHideClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: GameItemViewModel game })
+        {
+            ViewModel?.ToggleHideGameCommand.Execute(game.AppId);
+        }
+    }
+
+    private void OnAchievementRowPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        if (e.Source is Visual visual && IsInteractiveElement(visual))
+        {
+            return;
+        }
+
+        if (sender is Control { DataContext: AchievementItemViewModel ach })
+        {
+            ViewModel?.ToggleAchievementItemCommand.Execute(ach);
+            e.Handled = true;
+        }
+    }
+
+    private void OnIdlerPickerRowPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        if (e.Source is Visual visual && IsInteractiveElement(visual))
+        {
+            return;
+        }
+
+        if (sender is Control { DataContext: GameItemViewModel game })
+        {
+            ViewModel?.TogglePickerGameSelectionCommand.Execute(game);
+            e.Handled = true;
+        }
+    }
+
+    private void OnBackdropPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!Equals(e.Source, sender))
+        {
+            return;
+        }
+
+        MainViewModel? vm = ViewModel;
+        if (vm is null)
+        {
+            return;
+        }
+
+        if (sender == QuickSwitcherOverlay)
+        {
+            vm.CloseQuickSwitcherCommand.Execute(null);
+        }
+        else if (sender == SettingsDrawerOverlay)
+        {
+            vm.CloseSettingsDrawerCommand.Execute(null);
+        }
+        else if (sender == DripModalOverlay)
+        {
+            vm.CloseDripModalCommand.Execute(null);
+        }
+        else if (sender == ResetModalOverlay)
+        {
+            vm.CancelResetStatsCommand.Execute(null);
+        }
+        else if (sender == UpdateModalOverlay && vm.CloseUpdateModalCommand.CanExecute(null))
+        {
+            vm.CloseUpdateModalCommand.Execute(null);
+        }
+    }
+
+    private static bool IsInteractiveElement(Visual visual)
+    {
+        return visual.FindAncestorOfType<Button>(includeSelf: true) is not null
+            || visual.FindAncestorOfType<ToggleButton>(includeSelf: true) is not null
+            || visual.FindAncestorOfType<CheckBox>(includeSelf: true) is not null
+            || visual.FindAncestorOfType<RadioButton>(includeSelf: true) is not null
+            || visual.FindAncestorOfType<TextBox>(includeSelf: true) is not null
+            || visual.FindAncestorOfType<ComboBox>(includeSelf: true) is not null
+            || visual.FindAncestorOfType<ToggleSwitch>(includeSelf: true) is not null;
+    }
+}

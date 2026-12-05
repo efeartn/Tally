@@ -1,0 +1,57 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:media="clr-namespace:Avalonia.Media;assembly=Avalonia.Base">
+
+    <!-- Typography Families (bundled Inter + crisp UI/monospace fallbacks) -->
+    <FontFamily x:Key="DisplayFont">fonts:Inter#Inter, Segoe UI Variable, Segoe UI, sans-serif</FontFamily>
+    <FontFamily x:Key="MonoFont">JetBrains Mono, Cascadia Mono, Consolas, monospace</FontFamily>
+
+    <!-- Obsidian Glass Surfaces -->
+    <SolidColorBrush x:Key="WindowBaseBrush" Color="#E60A0C10" />
+    <SolidColorBrush x:Key="WindowSolidBrush" Color="#FF0B0D12" />
+    <SolidColorBrush x:Key="WindowChromeBrush" Color="#DE0F1219" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#CC131720" />
+    <SolidColorBrush x:Key="SurfaceSolidBrush" Color="#FF131720" />
+    <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#EA1A1F2B" />
+    <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#FF212736" />
+    <SolidColorBrush x:Key="SurfacePressedBrush" Color="#FF141822" />
+    <SolidColorBrush x:Key="InputSurfaceBrush" Color="#FF0D1017" />
+    <SolidColorBrush x:Key="ModalSurfaceBrush" Color="#F5151923" />
+    <SolidColorBrush x:Key="OverlayScrimBrush" Color="#B005070B" />
+    <SolidColorBrush x:Key="ArtPlaceholderBrush" Color="#FF181C26" />
+
+    <!-- Luminous White-Alpha Hairlines -->
+    <SolidColorBrush x:Key="BorderSubtleBrush" Color="#18FFFFFF" />
+    <SolidColorBrush x:Key="BorderStrongBrush" Color="#2EFFFFFF" />
+    <SolidColorBrush x:Key="BorderHighlightBrush" Color="#40FFFFFF" />
+
+    <!-- Text Hierarchy -->
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFF4F6FA" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#FFA0A9BA" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#FF6D7689" />
+
+    <!-- Semantic Status Palette -->
+    <SolidColorBrush x:Key="SuccessBrush" Color="#FF10B981" />
+    <SolidColorBrush x:Key="SuccessSubtleBrush" Color="#2410B981" />
+    <SolidColorBrush x:Key="SuccessBorderBrush" Color="#5510B981" />
+    <SolidColorBrush x:Key="SuccessTextBrush" Color="#FF6EE7B7" />
+
+    <SolidColorBrush x:Key="WarningBrush" Color="#FFF59E0B" />
+    <SolidColorBrush x:Key="WarningSubtleBrush" Color="#24F59E0B" />
+    <SolidColorBrush x:Key="WarningBorderBrush" Color="#55F59E0B" />
+    <SolidColorBrush x:Key="WarningTextBrush" Color="#FFFCD34D" />
+
+    <SolidColorBrush x:Key="DangerBrush" Color="#FFEF4444" />
+    <SolidColorBrush x:Key="DangerSubtleBrush" Color="#24EF4444" />
+    <SolidColorBrush x:Key="DangerBorderBrush" Color="#55EF4444" />
+    <SolidColorBrush x:Key="DangerTextBrush" Color="#FFFCA5A5" />
+
+    <!-- Dynamic Accent Resources (updated at runtime by ThemeAccentManager) -->
+    <media:Color x:Key="AccentColor">#FF6366F1</media:Color>
+    <SolidColorBrush x:Key="AccentBrush" Color="#FF6366F1" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#FF818CF8" />
+    <SolidColorBrush x:Key="AccentSubtleBrush" Color="#266366F1" />
+    <SolidColorBrush x:Key="AccentBorderBrush" Color="#66818CF8" />
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#FFA5B4FC" />
+
+</ResourceDictionary>

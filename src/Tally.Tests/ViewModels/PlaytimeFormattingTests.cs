@@ -1,5 +1,6 @@
-using System.Windows;
-using System.Windows.Media;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Tally.App.Themes;
 using Tally.App.ViewModels;
 using Tally.Core.Models;
@@ -49,7 +50,7 @@ public sealed class PlaytimeFormattingTests
     }
 
     [Fact]
-    public void ThemeAccentManager_NormalizesAndAppliesFrozenBrushesToResourceDictionary()
+    public void ThemeAccentManager_NormalizesAndAppliesImmutableBrushesToResourceDictionary()
     {
         Assert.Equal("Indigo", ThemeAccentManager.NormalizePreset("unknown-theme"));
         Assert.Equal("Emerald", ThemeAccentManager.NormalizePreset("emerald"));
@@ -57,15 +58,18 @@ public sealed class PlaytimeFormattingTests
         var resources = new ResourceDictionary();
         ThemeAccentManager.ApplyAccent("Sky", resources);
 
-        var accent = Assert.IsType<SolidColorBrush>(resources["AccentBrush"]);
-        var hover = Assert.IsType<SolidColorBrush>(resources["AccentHoverBrush"]);
-        var subtle = Assert.IsType<SolidColorBrush>(resources["AccentSubtleBrush"]);
-        var text = Assert.IsType<SolidColorBrush>(resources["AccentTextBrush"]);
+        var accent = Assert.IsType<ImmutableSolidColorBrush>(resources["AccentBrush"]);
+        var hover = Assert.IsType<ImmutableSolidColorBrush>(resources["AccentHoverBrush"]);
+        var subtle = Assert.IsType<ImmutableSolidColorBrush>(resources["AccentSubtleBrush"]);
+        var border = Assert.IsType<ImmutableSolidColorBrush>(resources["AccentBorderBrush"]);
+        var text = Assert.IsType<ImmutableSolidColorBrush>(resources["AccentTextBrush"]);
+        var color = Assert.IsType<Color>(resources["AccentColor"]);
 
-        Assert.True(accent.IsFrozen);
-        Assert.True(hover.IsFrozen);
-        Assert.True(subtle.IsFrozen);
-        Assert.True(text.IsFrozen);
-        Assert.Equal(Color.FromRgb(0x03, 0x69, 0xA1), accent.Color);
+        Assert.Equal(Color.FromRgb(0x0E, 0xA5, 0xE9), accent.Color);
+        Assert.Equal(accent.Color, color);
+        Assert.Equal(Color.FromRgb(0x38, 0xBD, 0xF8), hover.Color);
+        Assert.Equal(Color.FromArgb(0x26, 0x0E, 0xA5, 0xE9), subtle.Color);
+        Assert.Equal(Color.FromArgb(0x66, 0x38, 0xBD, 0xF8), border.Color);
+        Assert.Equal(Color.FromRgb(0x7D, 0xD3, 0xFC), text.Color);
     }
 }

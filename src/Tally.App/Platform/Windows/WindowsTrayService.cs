@@ -1,52 +1,53 @@
-using System.IO;
-using System.Reflection;
-using Drawing = System.Drawing;
-using WinForms = System.Windows.Forms;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Platform;
 
 namespace Tally.App.Platform.Windows;
 
 /// <summary>
-/// Manages the Windows notification area (System Tray) icon and quick actions for idling.
+/// Manages the Windows system-tray icon via Avalonia's native TrayIcon without WinForms dependencies.
 /// </summary>
 public sealed class WindowsTrayService : IDisposable
 {
-    private const string EmbeddedIconName = "Tally.App.Assets.tally.ico";
-
-    private readonly WinForms.NotifyIcon _notifyIcon;
-    private readonly WinForms.ToolStripMenuItem _stopAllMenuItem;
-    private readonly Drawing.Icon? _icon;
+    private readonly TrayIcon _trayIcon;
+    private readonly NativeMenuItem _statusItem;
+    private readonly NativeMenuItem _stopAllItem;
     private bool _disposed;
 
     public WindowsTrayService()
     {
-        _icon = LoadEmbeddedIcon();
+        _statusItem = new NativeMenuItem("Tally — Ready") { IsEnabled = false };
 
-        var menu = new WinForms.ContextMenuStrip();
-        var openItem = new WinForms.ToolStripMenuItem("Open Tally");
+        var openItem = new NativeMenuItem("Open Tally");
         openItem.Click += (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty);
 
-        _stopAllMenuItem = new WinForms.ToolStripMenuItem("Stop All Idling")
-        {
-            Enabled = false,
-        };
-        _stopAllMenuItem.Click += (_, _) => StopAllRequested?.Invoke(this, EventArgs.Empty);
+        _stopAllItem = new NativeMenuItem("Stop All Idlers") { IsEnabled = false };
+        _stopAllItem.Click += (_, _) => StopAllRequested?.Invoke(this, EventArgs.Empty);
 
-        var exitItem = new WinForms.ToolStripMenuItem("Exit");
+        var exitItem = new NativeMenuItem("Exit");
         exitItem.Click += (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty);
 
+        var menu = new NativeMenu();
+        menu.Items.Add(_statusItem);
+        menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(openItem);
-        menu.Items.Add(_stopAllMenuItem);
-        menu.Items.Add(new WinForms.ToolStripSeparator());
+        menu.Items.Add(_stopAllItem);
+        menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(exitItem);
 
-        _notifyIcon = new WinForms.NotifyIcon
+        _trayIcon = new TrayIcon
         {
-            Icon = _icon ?? Drawing.SystemIcons.Application,
-            Text = "Tally — Ready",
-            ContextMenuStrip = menu,
-            Visible = true,
+            Icon = LoadTrayIcon(),
+            ToolTipText = "Tally — Steam Achievement Manager & Idler",
+            Menu = menu,
+            IsVisible = true,
         };
-        _notifyIcon.DoubleClick += (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty);
+        _trayIcon.Clicked += (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty);
+
+        if (Application.Current is { } app)
+        {
+            TrayIcon.SetIcons(app, [_trayIcon]);
+        }
     }
 
     public event EventHandler? OpenRequested;
@@ -60,15 +61,15 @@ public sealed class WindowsTrayService : IDisposable
             return;
         }
 
-        _stopAllMenuItem.Enabled = idlingCount > 0;
         string status = idlingCount > 0
             ? $"Tally — Idling {idlingCount} {(idlingCount == 1 ? "game" : "games")}"
             : isSteamOnline
-                ? "Tally — Connected to Steam"
-                : "Tally — Steam offline";
+                ? "Tally — Steam connected"
+                : "Tally — Waiting for Steam";
 
-        // WinForms NotifyIcon.Text enforces a strict 63-character maximum.
-        _notifyIcon.Text = status.Length <= 63 ? status : status[..63];
+        _statusItem.Header = status;
+        _trayIcon.ToolTipText = status;
+        _stopAllItem.IsEnabled = idlingCount > 0;
     }
 
     public void ShowBalloon(string title, string message)
@@ -77,19 +78,10 @@ public sealed class WindowsTrayService : IDisposable
         {
             return;
         }
-        _notifyIcon.ShowBalloonTip(2500, title, message, WinForms.ToolTipIcon.Info);
-    }
 
-    private static Drawing.Icon? LoadEmbeddedIcon()
-    {
-        try
+        if (!string.IsNullOrWhiteSpace(title) || !string.IsNullOrWhiteSpace(message))
         {
-            using Stream? stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(EmbeddedIconName);
-            return stream is not null ? new Drawing.Icon(stream) : null;
-        }
-        catch
-        {
-            return null;
+            _trayIcon.ToolTipText = string.IsNullOrWhiteSpace(message) ? title : $"{title} — {message}";
         }
     }
 
@@ -99,10 +91,27 @@ public sealed class WindowsTrayService : IDisposable
         {
             return;
         }
+
         _disposed = true;
-        _notifyIcon.Visible = false;
-        _notifyIcon.ContextMenuStrip?.Dispose();
-        _notifyIcon.Dispose();
-        _icon?.Dispose();
+        _trayIcon.IsVisible = false;
+        if (Application.Current is { } app)
+        {
+            TrayIcon.SetIcons(app, []);
+        }
+
+        _trayIcon.Dispose();
+    }
+
+    private static WindowIcon? LoadTrayIcon()
+    {
+        try
+        {
+            using Stream stream = AssetLoader.Open(new Uri("avares://Tally/Assets/tally.ico"));
+            return new WindowIcon(stream);
+        }
+        catch
+        {
+            return null;
+        }
     }
 }
