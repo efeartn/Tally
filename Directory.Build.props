@@ -9,7 +9,7 @@
     <PackageProjectUrl>https://github.com/efeartn/Tally</PackageProjectUrl>
     <RepositoryUrl>https://github.com/efeartn/Tally</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageTags>steam;steam-achievements;steam-idler;windows;wpf;dotnet;foss;gplv3</PackageTags>
+    <PackageTags>steam;steam-achievements;achievement-manager;steam-idler;game-idler;backup;lightweight;portable;windows;wpf;dotnet;foss;gplv3</PackageTags>
     <NeutralLanguage>en-US</NeutralLanguage>
     <Deterministic>true</Deterministic>
   </PropertyGroup>

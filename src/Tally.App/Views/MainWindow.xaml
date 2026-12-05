@@ -57,6 +57,7 @@
                                Margin="8,0,0,0"
                                FontSize="14.5"
                                FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimaryBrush}"
                                VerticalAlignment="Center" />
                     <Border Margin="8,0,0,0"
                             Background="{StaticResource BgElevatedBrush}"
@@ -704,6 +705,7 @@
                                                            Text="{Binding Name}"
                                                            FontSize="13"
                                                            FontWeight="SemiBold"
+                                                           Foreground="{StaticResource TextPrimaryBrush}"
                                                            TextTrimming="CharacterEllipsis"
                                                            ToolTip="{Binding Name}" />
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -882,6 +884,7 @@
                                                Text="{Binding SelectedGameTitle}"
                                                FontSize="15.5"
                                                FontWeight="SemiBold"
+                                               Foreground="{StaticResource TextPrimaryBrush}"
                                                TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding SelectedGameTitle}" />
                                     <Border Grid.Column="1"
@@ -1298,7 +1301,7 @@
                                                                     VerticalAlignment="Center">
                                                                 <TextBlock Text="{Binding KindLabel}" FontSize="9.5" FontFamily="Consolas" Foreground="{StaticResource TextSecondaryBrush}" />
                                                             </Border>
-                                                            <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold" />
+                                                            <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
                                                         </StackPanel>
                                                         <TextBlock FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0">
                                                             <Run Text="{Binding Id, Mode=OneWay}" />
@@ -1743,7 +1746,7 @@
                                                     </Border>
 
                                                     <StackPanel Grid.Column="1" Margin="0,0,8,0" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding GameName}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding GameName}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
                                                         <TextBlock FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0">
                                                             <Run Text="{Binding AppIdBadge, Mode=OneWay}" />
                                                             <Run Text=" · " />
@@ -1828,6 +1831,7 @@
                                                Text="Select Apps to Idle"
                                                FontSize="12.5"
                                                FontWeight="SemiBold"
+                                               Foreground="{StaticResource TextPrimaryBrush}"
                                                VerticalAlignment="Center" />
                                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                                         <TextBox Width="82"
@@ -2009,8 +2013,7 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock FontSize="11" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center">
-                                            <Run Text="{Binding RemainingIdlerSlots, Mode=OneWay}" />
-                                            <Run Text=" slots free" />
+                                            <Run Text="{Binding RemainingIdlerSlots, Mode=OneWay}" /><Run Text=" slots free" />
                                         </TextBlock>
                                         <Button Content="Clear"
                                                 Margin="8,0,0,0"
@@ -2051,7 +2054,7 @@
                     <StackPanel Orientation="Horizontal">
                         <Image Source="pack://application:,,,/Tally;component/Assets/tally-64.png" Width="26" Height="26" RenderOptions.BitmapScalingMode="Linear" />
                         <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="Tally Update Available" FontSize="15.5" FontWeight="SemiBold" />
+                            <TextBlock Text="Tally Update Available" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
                             <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                 <TextBlock Text="{Binding AvailableUpdate.CurrentVersion}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
                                 <TextBlock Text=" → " FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
@@ -2287,7 +2290,7 @@
                     VerticalAlignment="Center"
                     HorizontalAlignment="Center">
                 <StackPanel>
-                    <TextBlock Text="Timed / Drip Achievement Unlocker" FontSize="15.5" FontWeight="SemiBold" />
+                    <TextBlock Text="Timed / Drip Achievement Unlocker" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
                     <TextBlock Text="Unlock achievements gradually over randomized intervals instead of all in the same second. Automatically pauses if Steam closes or a game starts."
                                Margin="0,6,0,14"
                                FontSize="12"
@@ -2401,7 +2404,7 @@
                                     Style="{StaticResource GhostButtonStyle}"
                                     Command="{Binding CloseSettingsDrawerCommand}" />
                             <StackPanel>
-                                <TextBlock Text="Settings" FontSize="16" FontWeight="SemiBold" />
+                                <TextBlock Text="Settings" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
                                 <TextBlock FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0">
                                     <Run Text="Tally " />
                                     <Run Text="{Binding AppVersionText, Mode=OneWay}" />

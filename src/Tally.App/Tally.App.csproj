@@ -14,7 +14,7 @@
     <LangVersion>12</LangVersion>
     <PlatformTarget>x64</PlatformTarget>
     <AssemblyTitle>Tally</AssemblyTitle>
-    <Description>Minimalist FOSS Steam Achievement Manager and Pure Local Multi-Game Idler</Description>
+    <Description>Fast, lightweight, pure-local Steam Achievement Manager &amp; Multi-Game Idler for Windows (GNU GPLv3)</Description>
   </PropertyGroup>
 
   <ItemGroup>

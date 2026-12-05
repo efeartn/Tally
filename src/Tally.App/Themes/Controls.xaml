@@ -11,6 +11,11 @@
     <conv:EnumToVisibilityConverter x:Key="EnumToVis" />
     <conv:FilePathToBitmapConverter x:Key="PathToImage" />
 
+    <!-- Ensure ListBox inherits theme primary foreground rather than Aero2 system black -->
+    <Style TargetType="ListBox">
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+    </Style>
+
     <!-- Flat Crisp ToolTip Style (Zero DropShadow layered window cost on older GPUs) -->
     <Style TargetType="ToolTip">
         <Setter Property="Background" Value="{StaticResource BgElevatedBrush}" />

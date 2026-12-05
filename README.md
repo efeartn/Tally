@@ -1,7 +1,8 @@
 <div align="center">
-  <img src="assets/tally-128.png" alt="Tally Logo" width="96" height="96" />
+  <img src="assets/tally-128.png" alt="Tally Logo" width="88" height="88" />
   <h1>Tally</h1>
-  <p>Fast, minimalist, pure-local <strong>Steam Achievement Manager</strong> &amp; <strong>Multi-Game Idler</strong> for Windows.</p>
+  <p><strong>Fast, lightweight, pure-local Steam Achievement Manager &amp; Multi-Game Idler for Windows.</strong></p>
+  <p>Modern minimalist WPF desktop app — zero logins, zero bundled Valve binaries, zero bloat.</p>
 
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-6366F1.svg?style=flat-square" alt="License: GPL v3" /></a>
@@ -10,9 +11,11 @@
     <a href="https://github.com/efeartn/Tally/releases"><img src="https://img.shields.io/github/downloads/efeartn/Tally/total?style=flat-square&color=6366F1" alt="Downloads" /></a>
     <img src="https://img.shields.io/badge/Platform-Windows%20x64-0EA5E9.svg?style=flat-square" alt="Platform: Windows x64" />
     <img src="https://img.shields.io/badge/.NET-8.0-512BD4.svg?style=flat-square" alt=".NET 8.0" />
+    <img src="https://img.shields.io/badge/Tests-79%20Passing-10B981.svg?style=flat-square" alt="Tests: 79 Passing" />
   </p>
 
   <p>
+    <a href="#screenshots">Screenshots</a> ·
     <a href="#download--install">Download</a> ·
     <a href="#features">Features</a> ·
     <a href="#keyboard-shortcuts">Shortcuts</a> ·
@@ -21,17 +24,55 @@
     <a href="#faq">FAQ</a> ·
     <a href="#building-from-source">Build</a>
   </p>
+
+  <br />
+  <img src="assets/screenshots/library.png" alt="Tally Games Library View" width="880" />
 </div>
 
 ---
 
-**Tally** is a free, open-source (**GNU GPLv3**) Windows desktop application built with **.NET 8**, **WPF**, and **MVVM** (`CommunityToolkit.Mvvm`). Designed as a modern, ultra-lightweight upgrade over classic Steam Achievement Manager alongside a crash-proof multi-game idler, Tally resolves real Steam game titles locally, runs smoothly even on modest hardware (**Low-RAM / Lite Mode** included), and never asks for your Steam password, 2FA code, browser cookies, or Web API key.
+**Tally** is a free, open-source (**GNU GPLv3**) Windows desktop application built with **.NET 8**, **WPF**, and **MVVM** (`CommunityToolkit.Mvvm`). Crafted as an ultra-lightweight, modern upgrade over classic Steam Achievement Manager alongside an isolated multi-game idler, Tally resolves real Steam titles and cover art locally, runs smoothly even on modest PCs (**Low-RAM / Lite Mode** included), and never asks for your Steam password, 2FA code, browser cookies, or Web API key.
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/library.png" alt="Games Library Cover Grid" width="100%" />
+      <br />
+      <strong>Library &amp; Favorites</strong><br />
+      <sub>Cover Grid or Compact List, offline-aware playtimes, ★ pinning, local filters, and 1-click Idle toggles.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/achievements.png" alt="Achievements & Stats Manager" width="100%" />
+      <br />
+      <strong>Achievements, Stats &amp; Timed Drip Unlocker</strong><br />
+      <sub>Pending Unlock/Lock diff highlights, JSON Backup &amp; Restore, Timed/Drip scheduler, and Commit/Discard guardrails.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/idler.png" alt="Side-by-Side Multi-Game Idler" width="100%" />
+      <br />
+      <strong>Side-by-Side Multi-Game Idler &amp; Presets</strong><br />
+      <sub>Run up to 32 concurrent sessions with live timers, custom auto-stop, 1-click Saved Presets, and a searchable App Picker.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/settings.png" alt="Compact Settings Drawer" width="100%" />
+      <br />
+      <strong>Compact Settings Drawer</strong><br />
+      <sub>5 live accent presets, Low-RAM / Lite Mode for older PCs, window tray close behavior, and SHA-256 auto-updates.</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
 ## Download & Install
 
-Grab the latest build from [**GitHub Releases**](https://github.com/efeartn/Tally/releases/latest) — choose whichever edition fits your workflow:
+Grab the latest release from [**GitHub Releases**](https://github.com/efeartn/Tally/releases/latest) — choose whichever edition fits your workflow:
 
 - [**Download Setup Installer (`Tally-Setup-win-x64.exe`)**](https://github.com/efeartn/Tally/releases/latest/download/Tally-Setup-win-x64.exe)
 - [**Download Portable Single-File (`Tally-Portable-win-x64.exe`)**](https://github.com/efeartn/Tally/releases/latest/download/Tally-Portable-win-x64.exe)
@@ -62,27 +103,27 @@ Compare the output hash against [`SHA256SUMS.txt`](https://github.com/efeartn/Ta
 
 ## Features
 
-### Library, Playtime & Organization
-- **Real Steam Titles & Local Library Discovery:** Scans local Valve manifests (`libraryfolders.vdf`, `appmanifest_*.acf`, `localconfig.vdf`, `config/loginusers.vdf`, `appcache/librarycache`, and `UserGameStatsSchema_*.bin`) and resolves official game names, ownership, app types, and artwork paths via a transient local `ISteamApps001/008` query (`appId = 0`, never triggering "In-Game" status).
-- **Accurate Offline-Aware Playtime:** Combines `Playtime + PlaytimeDisconnected` (and `Playtime2wks`), isolates the active local Steam account via `loginusers.vdf` when Steam is offline, and clearly distinguishes uncached playtime (`—` with tooltip).
-- **Pin Favorites & Hide Clutter:** Pin games with `★` to keep them at the top of **Games** and **Idler**, hide unwanted apps locally via right-click context menu, filter by `Games` / `★ Favorites` / `Installed` / `Idling` / `All` / `Hidden`, sort by `Recent` / `A–Z` / `Hours`, and restore anytime with **Unhide All**.
+### Library, Playtime & Curation
+- **Real Steam Titles & Pure-Local Discovery:** Scans `libraryfolders.vdf`, `appmanifest_*.acf`, `localconfig.vdf`, `config/loginusers.vdf`, `appcache/librarycache`, and `UserGameStatsSchema_*.bin`, then enriches official names, ownership, app types, and artwork paths via a transient local `ISteamApps001/008` call (`appId = 0`, never showing "In-Game").
+- **Accurate Offline-Aware Playtime:** Combines `Playtime + PlaytimeDisconnected` (and respects `Playtime2wks`), isolates the active local Steam account via `loginusers.vdf` when Steam is offline, and shows `—` with an explanatory tooltip when Steam hasn't cached playtime locally.
+- **Pin Favorites & Hide Clutter:** Pin games with `★` to keep favorites first in **Games** and **Idler**, hide unwanted apps locally via right-click context menus, filter by `Games` / `★ Favorites` / `Installed` / `Idling` / `All` / `Hidden`, sort by `Recent` / `A–Z` / `Hours`, and restore all anytime with **Unhide All**.
 
 ### Achievement & Stats Manager
-- **Fast Search, Filters & Reveal Hidden:** Debounced search (`Ctrl+F`), `All` / `Locked` / `Unlocked` / `Hidden` filters, **Reveal Hidden** toggle, inline unlock progress bar, double-click achievement row toggling, and direct AppID loading.
-- **Explicit Staging & Reliable Commits:** Toggle individual achievements or use **Unlock All** / **Lock All** while pending edits stay highlighted until you click **Commit Changes** (or **Discard**). Handles Steam `StoreStats` / `UserAchievementStored` (`1103`) and `UserStatsStored` (`1102`) callbacks cleanly.
-- **Timed / Drip Achievement Unlocker:** Unlock pending, filtered, or all locked achievements gradually with configurable min/max randomized delays (`1–3600s`), optional queue shuffling, live progress & countdown banner (**Pause** / **Resume** / **Cancel**), and automatic safety pauses if Steam closes or a game launches.
-- **JSON Backup & Restore:** Export any game's achievements and numeric stats to a JSON snapshot (**Backup**) and **Restore** saved snapshots back into pending review before committing.
-- **Numeric Stats Editor & Reset:** Dedicated **Stats** tab with search and schema-enforced bounds, increment-only, and server-protected validation, plus **Reset Stats** with explicit confirmation.
+- **Fast Search, Filters & Reveal Hidden:** Debounced live search (`Ctrl+F`), `All` / `Locked` / `Unlocked` / `Hidden` filters, **Reveal Hidden** toggle, unlock progress bar, double-click achievement row toggling, and direct AppID loading.
+- **Explicit Staging & Reliable Commits:** Toggle individual achievements or click **Unlock All** / **Lock All** while pending changes stay highlighted until you explicitly click **Commit Changes** (or **Discard**). Handles `StoreStats` / `UserAchievementStored` (`1103`) and `UserStatsStored` (`1102`) cleanly.
+- **Timed / Drip Achievement Unlocker:** Unlock pending, filtered, or all locked achievements gradually over configurable randomized intervals (`1–3600s`) with optional queue shuffling, live progress banner (**Pause** / **Resume** / **Cancel**), and automatic safety pauses if Steam closes or a game launches.
+- **JSON Backup & Restore:** Export any game's achievements and numeric stats to JSON (**Backup**) and **Restore** snapshots into pending review before committing.
+- **Numeric Stats Editor & Reset:** Dedicated **Stats** tab with search and schema-enforced range, increment-only, and server-protected validation, plus **Reset Stats** with explicit confirmation.
 
 ### Pure Local Multi-Game Idler
-- **Side-by-Side App Selector & 1-Click Presets:** Search, filter, and multi-select games right inside the **Idler** tab (`Start Selected (N)`), save reusable **Idler Presets** (e.g., *Card Farm*, *Night Idle*), or start any custom AppID immediately.
-- **Up to 32 Concurrent Games & Custom Auto-Stop:** Respects Steam's native 32-app concurrent cap using isolated `--worker <AppID>` child processes inside a **Windows Job Object** (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`), with preset timers (`Off`, `30m`, `1h`, `2h`, `4h`), custom minute durations (`0–1440m`), per-session overrides, and **Stop All**.
-- **Configurable System Tray & Close Behavior:** Choose Smart tray-while-idling, always minimize to tray, or always exit on window close via **Settings**.
+- **Side-by-Side Split View & 1-Click Presets:** Search, filter, and multi-select games directly inside the **Idler** tab (`Start Selected (N)`), save reusable **Idler Presets** (*Card Farm*, *Night Idle*), or add any raw AppID immediately.
+- **Up to 32 Concurrent Games & Custom Auto-Stop:** Enforces Steam's 32-app concurrent cap using isolated `--worker <AppID>` child processes attached to a **Windows Job Object** (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`), with preset timers (`Off`, `30m`, `1h`, `2h`, `4h`), custom minute durations (`0–1440m`), per-session overrides, and **Stop All**.
+- **Configurable System Tray & Close Behavior:** Choose smart tray-while-idling, always minimize to tray, or always exit via **Settings**.
 
-### Lightweight Performance & Customization
-- **Modern Obsidian Dark UI (Zero Bloat):** Compact 48px header with segmented navigation (`Games` | `Achievements` | `Idler`), virtualized responsive **Cover Grid** and compact **List** toggle, zero GPU blur/drop-shadow effects, `Linear` bitmap scaling, page-bounded virtualization caching (`CacheLength="1"`), and 120ms debounced search.
-- **Compact Settings Drawer (`⚙`):** Live-switch 5 accent color presets (`Indigo`, `Emerald`, `Sky`, `Violet`, `Amber`), enable **Low-RAM / Lite Mode** (shrinks LRU image caches from `220`/`320` entries at `320px`/`64px` down to `64`/`96` entries at `220px`/`48px` and hides secondary list/idler thumbnails), clear image caches, and configure auto-updates.
-- **Built-In Verified Auto-Updater:** Checks GitHub Releases automatically on startup (configurable), shows release notes & progress, verifies **SHA-256** strictly against `SHA256SUMS.txt` over HTTPS, and applies matching Setup or Portable updates automatically.
+### Lightweight Performance & Built-In Updates
+- **Obsidian Dark UI Built for Low-Spec PCs:** Compact 48px top header with segmented navigation (`Games` | `Achievements` | `Idler`), virtualized Cover Grid & Compact List toggle, zero GPU blur/drop-shadow effects, `Linear` bitmap scaling, page-bounded virtualization caching (`CacheLength="1"`), and 120ms debounced search.
+- **Compact Settings Drawer (`⚙`):** Live-switch 5 frozen-brush accent presets (`Indigo`, `Emerald`, `Sky`, `Violet`, `Amber`), enable **Low-RAM / Lite Mode** (shrinks LRU image caches from `220`/`320` at `320px`/`64px` down to `64`/`96` at `220px`/`48px`, caps prefetch, and hides secondary list/idler thumbnails), and clear image memory & disk caches anytime.
+- **Built-In Verified Auto-Updater:** Checks GitHub Releases on launch (toggleable), displays release notes & download progress, verifies **SHA-256** strictly against `SHA256SUMS.txt` over HTTPS, and applies matching Setup or Portable updates automatically.
 
 ---
 
@@ -94,7 +135,7 @@ Compare the output hash against [`SHA256SUMS.txt`](https://github.com/efeartn/Ta
 | `Ctrl+F` | Focus active view's search box (`Games`, `Achievements`, `Stats`, or `Idler` Picker) |
 | `Enter` *(Quick Switcher)* | Open selected game in Achievements & Stats Manager |
 | `Shift+Enter` *(Quick Switcher)* | Toggle Idler on the selected game |
-| `Enter` *(Inputs)* | Apply AppID, custom auto-stop, or preset name input |
+| `Enter` *(Inputs)* | Apply AppID, custom auto-stop minutes, or preset name input |
 | `F5` | Refresh local Steam library & metadata |
 | `Esc` | Close active modal (`Quick Switcher`, `Drip Unlocker`, `Reset Confirmation`, non-downloading `Update`) or Settings drawer |
 
@@ -106,7 +147,7 @@ Tally runs locally on your machine with **zero telemetry, zero analytics, and ze
 
 | Location / Endpoint | Purpose |
 | --- | --- |
-| `%LocalAppData%\Tally\settings.json` | Stores view/sort preferences, accent preset, Low-RAM Mode, close/tray behavior, pinned favorites, hidden apps, saved idler presets, and update settings. |
+| `%LocalAppData%\Tally\settings.json` | Persists view/sort preferences, accent preset, Low-RAM Mode, close/tray behavior, pinned favorites, hidden apps, saved idler presets, and update settings. |
 | `%LocalAppData%\Tally\cache\app_metadata.json` | Caches locally resolved Steam game names, app types, and artwork paths for instant offline startup. |
 | `%LocalAppData%\Tally\cache\headers` & `icons` | Caches missing Steam cover headers/achievement icons fetched from Steam's public CDN (only when absent from local `appcache/librarycache`). |
 | `api.github.com/repos/efeartn/Tally/releases/latest` | Checks GitHub Releases for newer versions and verified release downloads. |
@@ -132,7 +173,7 @@ Tally.exe (WPF UI / Parent Host)
             └──▶ Tally.exe --worker <AppID_N> ──▶ steamclient64.dll (SteamAppId = AppID_N)
 ```
 
-- **Crash-Proof Process Isolation:** Each managed or idled game runs inside a lightweight `--worker <AppID>` child process bound to a **Windows Job Object** with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`. Even if Tally crashes or is killed in Task Manager, Windows terminates every child worker immediately so Steam never retains ghost "In-Game" statuses.
+- **Crash-Proof Process Isolation:** Each managed or idled game runs inside a lightweight `--worker <AppID>` child process bound to a **Windows Job Object** with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`. Even if Tally crashes or is terminated in Task Manager, Windows ends every worker immediately so Steam never retains ghost "In-Game" statuses.
 - **Cross-Platform Ready Boundary:** All Windows Registry lookups, P/Invoke Steamworks vtables, Job Objects, file dialogs, updater execution, and tray integration live under `src/Tally.App/Platform/Windows/`, keeping `Tally.Core` cleanly portable.
 
 ---

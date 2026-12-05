@@ -5,6 +5,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>12</LangVersion>
     <AssemblyTitle>Tally.Core</AssemblyTitle>
-    <Description>Platform-agnostic core engine for Tally (VDF parsers, Steam library scanner, schema parser, updater, and idler coordinator)</Description>
+    <Description>Platform-agnostic core engine for Tally (VDF parsers, Steam library scanner, schema parser, JSON backup, drip unlocker, updater, and idler coordinator)</Description>
   </PropertyGroup>
 </Project>
