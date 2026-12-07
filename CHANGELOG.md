@@ -6,6 +6,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.5.0] - 2026-12-07
+
+Full cross-platform release expanding **Tally** to **Windows**, **macOS (Apple Silicon & Intel)**, and **Linux (x64 & ARM64)** with ABI-exact Steamworks native bridging, cross-platform process isolation & running-game guards, multi-OS CI & release packaging, responsive UI refinements, and an expanded **90-test** QA suite.
+
+### Added
+- **Native macOS & Linux Steam Support (`net8.0`):**
+  - Switched both `Tally.App` and `Tally.Tests` to platform-neutral `net8.0`, replaced `Microsoft.Win32.Registry` with direct P/Invoke Win32 `advapi32.dll` registry lookups guarded on Windows, and centralized per-OS storage in `AppDataPaths` (`%LocalAppData%\Tally`, `~/Library/Application Support/Tally`, `$XDG_DATA_HOME/Tally` / `~/.local/share/Tally`).
+  - Added `LinuxSteamLocator` (native `~/.steam/steam`, `~/.local/share/Steam`, Flatpak `com.valvesoftware.Steam`, Snap `steam`, plus `TALLY_STEAM_PATH`, `STEAM_DIR`, and `TALLY_STEAMCLIENT_PATH` overrides and `/proc` + `steam.pid` detection) and `MacSteamLocator` (`~/Library/Application Support/Steam`, `Steam.AppBundle/Steam/Contents/MacOS/steamclient.dylib`, `libproc` `steam_osx` detection).
+  - Built ABI-exact cross-platform `NativeSteamClientBridge` handling MSVC vs. Itanium GCC/Clang vtable overload ordering (`ISteamUserStats013` `GetStat`/`SetStat` int/float slots), `ISteamUser::GetSteamID()` hidden `sret` vs. direct `RAX`/`X0` register returns, and `VALVE_CALLBACK_PACK_LARGE` (Windows 24-byte, offset 16) vs. `VALVE_CALLBACK_PACK_SMALL` (Linux/macOS 20-byte, offset 12) callback struct layouts, plus sibling `libtier0_s`/`libvstdlib_s` preloading and actionable Apple Silicon vs. Intel Rosetta error reporting.
+- **Cross-Platform Process Isolation, Guard, Tray & Updater:**
+  - Replaced Windows-only workers with `ProcessWorkerSupervisor` combining Windows Job Objects (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`), stdin EOF monitoring, `--parent-pid` watchdog (`getppid()` + `Process.GetProcessById`), and emergency cleanup so workers never outlive a crashed UI host on any OS.
+  - Replaced Windows-only game guard with `CrossPlatformGameProcessGuard` spanning Win32 Toolhelp32, Linux `/proc` (including Proton/Wine Windows `.exe` command-line extraction), and macOS `libproc` paths, with expanded VAC/SteamLinuxRuntime exclusions.
+  - Added `DesktopTrayService` (with graceful `IsAvailable` fallback on tray-less Linux window managers, PNG icon on Unix, and `"Quit Tally"` on macOS), `CrossPlatformUpdateApplier` (Inno Setup / Win32 atomic `.exe` swap, macOS DMG launcher, Linux parameterized `/bin/sh` atomic AppImage & `.tar.gz` self-updater + `xdg-open` fallback), and `AvaloniaFileDialogService`.
+- **Cross-Platform Packaging, CI Matrix & Multi-OS Release Pipeline:**
+  - Added high-res icons (`assets/tally-512.png`, `assets/tally-1024.png`), `packaging/macos/Info.plist.template`, `packaging/linux/tally.desktop`, and `packaging/linux/io.github.efeartn.Tally.metainfo.xml`.
+  - Upgraded `.github/workflows/ci.yml` to a 3-OS build/test matrix (`windows-latest`, `macos-latest`, `ubuntu-latest`) and `.github/workflows/release.yml` to publish 7 signed/checksummed artifacts (`Tally-Setup-win-x64.exe`, `Tally-Portable-win-x64.exe`, `Tally-macOS-arm64.dmg`, `Tally-macOS-x64.dmg`, `Tally-Linux-x64.AppImage`, `Tally-Linux-x64.tar.gz`, `Tally-Linux-arm64.tar.gz`) with unified `SHA256SUMS.txt`.
+
+### Improved
+- **Cross-Platform Native Chrome & Shortcuts:** Applied macOS traffic-light header insets (`.mac-os`), `PreferSystemChrome` on macOS vs. borderless Obsidian frame with Maximize/Restore icon toggle on Windows/Linux, dynamic `⌘`/`Ctrl` keycap badges & search hints, and working `F5`/`⌘R` (refresh library), `Ctrl+S`/`⌘S` (commit edits), `Enter` (apply AppID / custom auto-stop / preset name), plus Quick Switcher arrow navigation & double-click launch.
+- **Visual Polish & Usability:** Added smooth `CardTopScrimBrush` vertical gradients over game cover cards, crisp `StreamGeometry` vector `Icon.Star` favorite buttons, active `RadioButton.chip-pill` highlighting on Library Grid/List and Idler Auto-Stop (`Off`/`30m`/`1h`/`2h`/`4h`) toggles, dynamic Manager hero Idler button (`Idle Game` / `Stop Idling`), inline `×` clear buttons on Achievements, Stats, and Idler Picker search boxes, and informative empty-state cards across Idler & Manager tabs.
+- **Settings Drawer & Performance Profiles:** Display live install mode & platform badge (e.g. `Portable · Windows x64`, `AppImage · Linux x64`, `macOS App · macOS Apple Silicon`), report manual update results directly inside the Settings Drawer (`UpdateStatusText`), and extend `.low-ram` style rules so shadows and blur are stripped across drawers, modals, and the floating batch bar (`drawer-panel`, `modal-panel`, `batch-bar`).
+
+### Fixed
+- **Window & UI Polish Fixes:** Added missing `.maximized` borderless frame rules (removing rounded outer corners and outline border when maximized), consolidated duplicate AXAML converters into `App.axaml`, made the header `Steam Online`/`Offline` pill clickable to refresh Steam & library state, added a close button (`×`) and wrapping release notes in the Update Modal, and ensured `LocalArtworkCacheService`, `BitmapImageCache`, and `SteamLibraryScanner` preserve case-sensitive paths on Linux while normalizing `/` and `\` subpaths safely.
+- **Expanded Cross-Platform Test Suite (`90` Tests):** Added `[WindowsOnlyFact]` platform gating for Windows-specific drive root and Job Object tests plus dedicated tests for native Steamworks ABI offsets/packing (`NativeSteamAbiTests`), Linux/macOS locators (`UnixSteamLocatorTests`), Proton/Unix/Windows game guards (`CrossPlatformGameProcessGuardTests`), cross-platform release asset selection (`GitHubUpdateServiceTests`), macOS/dynamic VM state (`MainViewModelFeaturesTests`), and headless shortcut/layout checks (`MainWindowAxamlTests`).
+
 ## [0.4.0] - 2026-12-05
 
 Complete UI framework overhaul migrating from WPF + WinForms to **Avalonia UI 11 (`11.3.23`, .NET 8 + Skia GPU)** with an **Apple & Raycast Dark Obsidian Glass** visual language, smooth animations, **Achievement Select Mode** tickboxes with batch actions & timed drip, and a true **Low-RAM & Lite Mode** for low-spec PCs — while cutting distributed package footprint vs WPF.
@@ -96,6 +122,8 @@ Initial public open-source release of **Tally** (**GNU GPLv3**).
 - **Achievement & Stats Manager:** Search, filters, Reveal Hidden, Unlock All / Lock All / Reset Stats, dirty-state staging with Commit/Discard, numeric stat editor, and `Ctrl+K` quick switcher.
 - **Multi-Game Idler & Safety Guard:** Idle up to 32 apps concurrently with live elapsed timers, auto-stop timers, System Tray controls, running-game/VAC guard, and automated CI + GitHub Release pipeline.
 
+[0.5.0]: https://github.com/efeartn/Tally/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/efeartn/Tally/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/efeartn/Tally/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/efeartn/Tally/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/efeartn/Tally/compare/v0.1.0...v0.2.0

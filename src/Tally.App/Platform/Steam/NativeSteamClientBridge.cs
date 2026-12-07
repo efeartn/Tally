@@ -2,15 +2,18 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using Tally.App.Platform.Windows;
 using Tally.Core.Abstractions;
+using Tally.Core.Models;
 
-namespace Tally.App.Platform.Windows;
+namespace Tally.App.Platform.Steam;
 
 /// <summary>
-/// Dynamic P/Invoke + C++ vtable bridge over Steam's local steamclient64.dll / steamclient.dll.
-/// Never bundles Valve binaries; resolves the DLL dynamically via ISteamLocator.
+/// Cross-platform dynamic P/Invoke + C++ vtable bridge over Steam's local native library
+/// (steamclient64.dll on Windows, steamclient.so on Linux, steamclient.dylib on macOS).
+/// Never bundles Valve binaries; resolves the local library dynamically via ISteamLocator.
 /// </summary>
-public sealed class WindowsSteamClientBridge : ISteamClientBridge
+public sealed class NativeSteamClientBridge : ISteamClientBridge
 {
     private readonly ISteamLocator _locator;
     private readonly SemaphoreSlim _callbackGate = new(1, 1);
@@ -43,7 +46,7 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
     [return: MarshalAs(UnmanagedType.I1)]
     private delegate bool NativeSteamFreeLastCallback(int pipe);
 
-    public WindowsSteamClientBridge(ISteamLocator locator)
+    public NativeSteamClientBridge(ISteamLocator locator)
     {
         _locator = locator ?? throw new ArgumentNullException(nameof(locator));
     }
@@ -59,7 +62,12 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
         var installation = _locator.LocateInstallation();
         if (installation is null || string.IsNullOrWhiteSpace(installation.ClientDllPath) || !File.Exists(installation.ClientDllPath))
         {
-            throw new InvalidOperationException("Could not locate steamclient DLL from local Steam installation.");
+            string expectedLib = OperatingSystem.IsWindows()
+                ? "steamclient64.dll"
+                : OperatingSystem.IsMacOS()
+                    ? "steamclient.dylib"
+                    : "steamclient.so";
+            throw new InvalidOperationException($"Could not locate {expectedLib} from local Steam installation.");
         }
 
         if (appId > 0)
@@ -74,24 +82,7 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
             Environment.SetEnvironmentVariable("SteamGameId", null);
         }
 
-        _ = NativeMethods.SetDllDirectory(installation.InstallPath);
-        try
-        {
-            _moduleHandle = NativeMethods.LoadLibraryEx(
-                installation.ClientDllPath,
-                IntPtr.Zero,
-                NativeMethods.LOAD_WITH_ALTERED_SEARCH_PATH);
-        }
-        finally
-        {
-            NativeMethods.SetDllDirectory(null);
-        }
-
-        if (_moduleHandle == IntPtr.Zero)
-        {
-            throw new InvalidOperationException($"Failed to load {installation.ClientDllPath} (Win32 error {Marshal.GetLastWin32Error()}).");
-        }
-
+        _moduleHandle = LoadSteamClientLibrary(installation);
         _createInterface = GetExport<NativeCreateInterface>(_moduleHandle, "CreateInterface");
         _getCallback = GetExport<NativeSteamBGetCallback>(_moduleHandle, "Steam_BGetCallback");
         _freeLastCallback = GetExport<NativeSteamFreeLastCallback>(_moduleHandle, "Steam_FreeLastCallback");
@@ -163,6 +154,69 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
         {
             ReleaseSteamHandles();
             throw;
+        }
+    }
+
+    private static IntPtr LoadSteamClientLibrary(SteamInstallation installation)
+    {
+        string clientLibPath = installation.ClientDllPath!;
+        if (OperatingSystem.IsWindows())
+        {
+            _ = NativeMethods.SetDllDirectory(installation.InstallPath);
+            try
+            {
+                IntPtr handle = NativeMethods.LoadLibraryEx(
+                    clientLibPath,
+                    IntPtr.Zero,
+                    NativeMethods.LOAD_WITH_ALTERED_SEARCH_PATH);
+                if (handle == IntPtr.Zero)
+                {
+                    throw new InvalidOperationException($"Failed to load {clientLibPath} (Win32 error {Marshal.GetLastWin32Error()}).");
+                }
+                return handle;
+            }
+            finally
+            {
+                NativeMethods.SetDllDirectory(null);
+            }
+        }
+
+        string? libDir = Path.GetDirectoryName(clientLibPath);
+        if (!string.IsNullOrWhiteSpace(libDir))
+        {
+            string[] siblingDeps = OperatingSystem.IsMacOS()
+                ? ["libtier0_s.dylib", "libvstdlib_s.dylib"]
+                : ["libtier0_s.so", "libvstdlib_s.so"];
+
+            foreach (string dep in siblingDeps)
+            {
+                string depPath = Path.Combine(libDir, dep);
+                if (File.Exists(depPath))
+                {
+                    _ = NativeLibrary.TryLoad(depPath, out _);
+                }
+            }
+        }
+
+        try
+        {
+            return NativeLibrary.Load(clientLibPath);
+        }
+        catch (Exception ex) when (OperatingSystem.IsMacOS() &&
+                                   RuntimeInformation.ProcessArchitecture == Architecture.Arm64 &&
+                                   (ex is BadImageFormatException ||
+                                    ex is DllNotFoundException ||
+                                    ex.Message.Contains("incompatible architecture", StringComparison.OrdinalIgnoreCase) ||
+                                    ex.Message.Contains("x86_64", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException(
+                "Steam's local steamclient.dylib is Intel (x86_64) only while Tally is running natively on Apple Silicon. " +
+                "Update Steam to its Apple Silicon native release or run Tally's macOS Intel (x64) build under Rosetta 2.",
+                ex);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"Failed to load {clientLibPath}: {ex.Message}", ex);
         }
     }
 
@@ -414,10 +468,19 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
 
     private static TDelegate GetExport<TDelegate>(IntPtr module, string exportName) where TDelegate : Delegate
     {
-        IntPtr proc = NativeMethods.GetProcAddress(module, exportName);
+        IntPtr proc;
+        if (OperatingSystem.IsWindows())
+        {
+            proc = NativeMethods.GetProcAddress(module, exportName);
+        }
+        else if (!NativeLibrary.TryGetExport(module, exportName, out proc))
+        {
+            proc = IntPtr.Zero;
+        }
+
         if (proc == IntPtr.Zero)
         {
-            throw new InvalidOperationException($"Export '{exportName}' not found in steamclient DLL.");
+            throw new InvalidOperationException($"Export '{exportName}' not found in native Steam client library.");
         }
         return Marshal.GetDelegateForFunctionPointer<TDelegate>(proc);
     }
@@ -466,34 +529,34 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
         _disposed = true;
         ReleaseSteamHandles();
         _callbackGate.Dispose();
-        // Do not call FreeLibrary on steamclient64.dll here; worker process exit unloads it safely without racing Valve IPC threads.
+        // Do not unload steamclient here; worker process exit unloads it safely without racing Valve IPC threads.
     }
 
     private sealed class SteamClient018Wrapper : NativeSteamWrapper<ISteamClient018Vtable>
     {
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate int NativeCreateSteamPipe(IntPtr self);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]
         private delegate bool NativeReleaseSteamPipe(IntPtr self, int pipe);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate int NativeConnectToGlobalUser(IntPtr self, int pipe);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void NativeReleaseUser(IntPtr self, int pipe, int user);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate IntPtr NativeGetISteamUser(IntPtr self, int user, int pipe, IntPtr version);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate IntPtr NativeGetISteamUtils(IntPtr self, int pipe, IntPtr version);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate IntPtr NativeGetISteamUserStats(IntPtr self, int user, int pipe, IntPtr version);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate IntPtr NativeGetISteamApps(IntPtr self, int user, int pipe, IntPtr version);
 
         public int CreateSteamPipe() => GetDelegate<NativeCreateSteamPipe>(Functions.CreateSteamPipe)(ObjectAddress);
@@ -531,23 +594,32 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
 
     private sealed class SteamUser012Wrapper : NativeSteamWrapper<ISteamUser012Vtable>
     {
-        // Hidden sret pointer required for MSVC CSteamID return on Windows x64/x86.
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
-        private delegate void NativeGetSteamId(IntPtr self, out ulong steamId);
+        // MSVC returns CSteamID (8-byte non-trivial class) via hidden sret pointer;
+        // System V AMD64 (Linux/macOS x64) and AAPCS64 (Linux/macOS arm64) return it directly in RAX / X0.
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void NativeGetSteamIdMsvc(IntPtr self, out ulong steamId);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate ulong NativeGetSteamIdItanium(IntPtr self);
 
         public ulong GetSteamId()
         {
-            GetDelegate<NativeGetSteamId>(Functions.GetSteamID)(ObjectAddress, out ulong steamId);
-            return steamId;
+            if (OperatingSystem.IsWindows())
+            {
+                GetDelegate<NativeGetSteamIdMsvc>(Functions.GetSteamID)(ObjectAddress, out ulong steamId);
+                return steamId;
+            }
+
+            return GetDelegate<NativeGetSteamIdItanium>(Functions.GetSteamID)(ObjectAddress);
         }
     }
 
     private sealed class SteamUtils005Wrapper : NativeSteamWrapper<ISteamUtils005Vtable>
     {
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate uint NativeGetAppId(IntPtr self);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]
         private delegate bool NativeGetAPICallResult(
             IntPtr self,
@@ -576,7 +648,7 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
 
     private sealed class SteamApps001Wrapper : NativeSteamWrapper<ISteamApps001Vtable>
     {
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate int NativeGetAppData(IntPtr self, uint appId, IntPtr key, IntPtr value, int valueLength);
 
         public string? GetAppData(uint appId, string key)
@@ -613,10 +685,10 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
 
     private sealed class SteamApps008Wrapper : NativeSteamWrapper<ISteamApps008Vtable>
     {
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate IntPtr NativeGetCurrentGameLanguage(IntPtr self);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]
         private delegate bool NativeIsSubscribedApp(IntPtr self, uint appId);
 
@@ -632,31 +704,33 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
 
     private sealed class SteamUserStats013Wrapper : NativeSteamWrapper<ISteamUserStats013Vtable>
     {
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        private readonly bool _useMsvcAbi = OperatingSystem.IsWindows();
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]
         private delegate bool NativeGetStatInt(IntPtr self, IntPtr name, out int value);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]
         private delegate bool NativeGetStatFloat(IntPtr self, IntPtr name, out float value);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]
         private delegate bool NativeSetStatInt(IntPtr self, IntPtr name, int value);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]
         private delegate bool NativeSetStatFloat(IntPtr self, IntPtr name, float value);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]
         private delegate bool NativeSetAchievement(IntPtr self, IntPtr name);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]
         private delegate bool NativeClearAchievement(IntPtr self, IntPtr name);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]
         private delegate bool NativeGetAchievementAndUnlockTime(
             IntPtr self,
@@ -664,48 +738,48 @@ public sealed class WindowsSteamClientBridge : ISteamClientBridge
             [MarshalAs(UnmanagedType.I1)] out bool achieved,
             out uint unlockTime);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]
         private delegate bool NativeStoreStats(IntPtr self);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate IntPtr NativeGetAchievementDisplayAttribute(IntPtr self, IntPtr name, IntPtr key);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate uint NativeGetNumAchievements(IntPtr self);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate IntPtr NativeGetAchievementName(IntPtr self, uint index);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate ulong NativeRequestUserStats(IntPtr self, ulong steamIdUser);
 
-        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]
         private delegate bool NativeResetAllStats(IntPtr self, [MarshalAs(UnmanagedType.I1)] bool achievementsToo);
 
         public bool GetStatInt(string name, out int value)
         {
             using var nativeName = NativeUtf8String.Create(name);
-            return GetDelegate<NativeGetStatInt>(Functions.GetStatInteger)(ObjectAddress, nativeName.Handle, out value);
+            return GetDelegate<NativeGetStatInt>(Functions.GetStatIntPtr(_useMsvcAbi))(ObjectAddress, nativeName.Handle, out value);
         }
 
         public bool GetStatFloat(string name, out float value)
         {
             using var nativeName = NativeUtf8String.Create(name);
-            return GetDelegate<NativeGetStatFloat>(Functions.GetStatFloat)(ObjectAddress, nativeName.Handle, out value);
+            return GetDelegate<NativeGetStatFloat>(Functions.GetStatFloatPtr(_useMsvcAbi))(ObjectAddress, nativeName.Handle, out value);
         }
 
         public bool SetStatInt(string name, int value)
         {
             using var nativeName = NativeUtf8String.Create(name);
-            return GetDelegate<NativeSetStatInt>(Functions.SetStatInteger)(ObjectAddress, nativeName.Handle, value);
+            return GetDelegate<NativeSetStatInt>(Functions.SetStatIntPtr(_useMsvcAbi))(ObjectAddress, nativeName.Handle, value);
         }
 
         public bool SetStatFloat(string name, float value)
         {
             using var nativeName = NativeUtf8String.Create(name);
-            return GetDelegate<NativeSetStatFloat>(Functions.SetStatFloat)(ObjectAddress, nativeName.Handle, value);
+            return GetDelegate<NativeSetStatFloat>(Functions.SetStatFloatPtr(_useMsvcAbi))(ObjectAddress, nativeName.Handle, value);
         }
 
         public bool SetAchievement(string name)

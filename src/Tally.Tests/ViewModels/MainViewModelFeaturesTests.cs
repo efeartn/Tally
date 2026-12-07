@@ -1,9 +1,12 @@
+using System.Net;
+using System.Net.Http;
 using Tally.App.ViewModels;
 using Tally.Core.Abstractions;
 using Tally.Core.Library;
 using Tally.Core.Models;
 using Tally.Core.Services;
 using Tally.Core.Settings;
+using Tally.Core.Updates;
 using Xunit;
 
 namespace Tally.Tests.ViewModels;
@@ -347,6 +350,72 @@ public sealed class MainViewModelFeaturesTests : IDisposable
             vm.Dispose();
             await idler.DisposeAsync();
         }
+    }
+
+    [Fact]
+    public async Task CrossPlatformUiHints_EmptyStates_AndManualUpdateStatusText_WorkCleanly()
+    {
+        var locator = new FakeSteamLocator(_steamDir);
+        var supervisor = new FakeWorkerSupervisor();
+        var idler = new IdlerCoordinator(supervisor);
+        var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "cache"));
+        var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"tag_name":"v0.0.1","html_url":"https://github.com/efeartn/Tally/releases","body":"","assets":[]}""", System.Text.Encoding.UTF8, "application/json"),
+        });
+        using var updateSvc = new GitHubUpdateService(
+            TallyInstallKind.MacAppBundle,
+            "https://example.test/latest",
+            _rootDir,
+            handler,
+            new UpdatePlatform("osx", "arm64"));
+
+        var macVm = new MainViewModel(
+            locator,
+            new SteamLibraryScanner(),
+            supervisor,
+            idler,
+            new FakeProcessGuard(),
+            artwork,
+            settingsStore: new AppSettingsStore(_settingsPath),
+            updateService: updateSvc,
+            dispatchToUi: action => action(),
+            searchDebounceMs: 0,
+            isMacOsOverride: true);
+
+        try
+        {
+            Assert.True(macVm.IsMacOsPlatform);
+            Assert.False(macVm.ShowCustomWindowControls);
+            Assert.Equal("⌘ K", macVm.QuickSwitcherShortcutBadge);
+            Assert.Contains("⌘F", macVm.LibrarySearchWatermark);
+            Assert.Contains("⌘+Enter", macVm.QuickSwitcherFooterHint);
+            Assert.Equal("App Bundle · macOS Apple Silicon", macVm.InstallModeBadge);
+            Assert.True(macVm.HasNoActiveIdlerSessions);
+            Assert.Equal("Start Idling", macVm.SelectedGameIdlerButtonText);
+
+            await macVm.CheckForUpdatesCommand.ExecuteAsync(null);
+            Assert.Contains("up to date", macVm.UpdateStatusText ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+
+            await macVm.OpenGameForManagementCommand.ExecuteAsync(440u);
+            Assert.False(macVm.HasNoAchievementsLoaded);
+            Assert.False(macVm.HasNoStatsLoaded);
+
+            await macVm.ToggleIdleGameCommand.ExecuteAsync(440u);
+            Assert.Equal("Stop Idling", macVm.SelectedGameIdlerButtonText);
+            Assert.False(macVm.HasNoActiveIdlerSessions);
+        }
+        finally
+        {
+            macVm.Dispose();
+            await idler.DisposeAsync();
+        }
+    }
+
+    private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(responder(request));
     }
 
     public void Dispose()

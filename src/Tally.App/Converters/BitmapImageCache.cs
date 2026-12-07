@@ -20,13 +20,17 @@ public sealed class BitmapImageCache
 
     private const int MaxFailedPathEntries = 512;
 
+    private static readonly StringComparer PathComparer = OperatingSystem.IsLinux()
+        ? StringComparer.Ordinal
+        : StringComparer.OrdinalIgnoreCase;
+
     public static BitmapImageCache Headers { get; } = new(StandardHeaderMaxEntries, StandardHeaderDecodeWidth);
     public static BitmapImageCache Icons { get; } = new(StandardIconMaxEntries, StandardIconDecodeWidth);
 
     private readonly object _gate = new();
-    private readonly Dictionary<string, LinkedListNode<CacheEntry>> _map = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, LinkedListNode<CacheEntry>> _map = new(PathComparer);
     private readonly LinkedList<CacheEntry> _lru = new();
-    private readonly HashSet<string> _failedPaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _failedPaths = new(PathComparer);
     private int _maxEntries;
     private int _decodePixelWidth;
     private bool _lowRamMode;

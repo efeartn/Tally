@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Tally
+Comment=Pure-local Steam Achievement Manager & Multi-Game Idler
+Exec=Tally
+Icon=tally
+Type=Application
+Categories=Utility;Game;
+StartupWMClass=Tally
+Terminal=false

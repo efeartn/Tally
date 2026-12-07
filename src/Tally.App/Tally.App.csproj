@@ -1,20 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>Tally</AssemblyName>
     <RootNamespace>Tally.App</RootNamespace>
     <ApplicationIcon>..\..\assets\tally.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>12</LangVersion>
-    <PlatformTarget>x64</PlatformTarget>
     <StartupObject>Tally.App.Program</StartupObject>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <AssemblyTitle>Tally</AssemblyTitle>
-    <Description>Fast, lightweight, pure-local Steam Achievement Manager &amp; Multi-Game Idler for Windows (GNU GPLv3)</Description>
+    <Description>Fast, lightweight, pure-local Steam Achievement Manager &amp; Multi-Game Idler for Windows, macOS, and Linux (GNU GPLv3)</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tally.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.23" />

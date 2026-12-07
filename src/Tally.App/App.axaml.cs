@@ -5,7 +5,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Tally.App.Converters;
-using Tally.App.Platform.Windows;
+using Tally.App.Platform;
 using Tally.App.Themes;
 using Tally.App.ViewModels;
 using Tally.App.Views;
@@ -18,9 +18,9 @@ namespace Tally.App;
 
 public sealed partial class App : Application
 {
-    private WindowsWorkerSupervisor? _workerSupervisor;
+    private ProcessWorkerSupervisor? _workerSupervisor;
     private IdlerCoordinator? _idlerCoordinator;
-    private WindowsTrayService? _trayService;
+    private DesktopTrayService? _trayService;
     private MainViewModel? _mainViewModel;
     private MainWindow? _mainWindow;
     private DispatcherTimer? _environmentTimer;
@@ -52,20 +52,20 @@ public sealed partial class App : Application
 
     private void InitializeDesktopSession(IClassicDesktopStyleApplicationLifetime desktop)
     {
-        var steamLocator = new WindowsSteamLocator();
+        var steamLocator = PlatformServiceFactory.CreateSteamLocator();
         var libraryScanner = new SteamLibraryScanner();
-        var processGuard = new WindowsGameProcessGuard();
-        var metadataResolver = new WindowsSteamMetadataResolver();
+        var processGuard = PlatformServiceFactory.CreateGameProcessGuard();
+        var metadataResolver = PlatformServiceFactory.CreateMetadataResolver(steamLocator);
         var metadataCache = new LocalMetadataCache();
         var settingsStore = new AppSettingsStore();
-        var updateApplier = new WindowsUpdateApplier();
-        var fileDialogService = new AvaloniaFileDialogService(() => _mainWindow);
+        var updateApplier = PlatformServiceFactory.CreateUpdateApplier();
+        var fileDialogService = PlatformServiceFactory.CreateFileDialogService(() => _mainWindow);
 
         _artworkCache = new LocalArtworkCacheService();
         _updateService = new GitHubUpdateService();
-        _workerSupervisor = new WindowsWorkerSupervisor();
+        _workerSupervisor = PlatformServiceFactory.CreateWorkerSupervisor(steamLocator);
         _idlerCoordinator = new IdlerCoordinator(_workerSupervisor);
-        _trayService = new WindowsTrayService();
+        _trayService = PlatformServiceFactory.CreateTrayService();
 
         _mainViewModel = new MainViewModel(
             steamLocator,
@@ -196,13 +196,19 @@ public sealed partial class App : Application
             return;
         }
 
+        if (_trayService is not { IsAvailable: true })
+        {
+            _mainWindow.WindowState = WindowState.Minimized;
+            return;
+        }
+
         _mainWindow.Hide();
         if (showNotification && _mainViewModel is not null)
         {
             string msg = _mainViewModel.ActiveIdlerCount > 0
                 ? $"Idling {_mainViewModel.ActiveIdlerCount} game(s) in the background."
                 : "Running in the background. Right-click the tray icon to open or exit.";
-            _trayService?.ShowBalloon("Tally", msg);
+            _trayService.ShowBalloon("Tally", msg);
         }
     }
 

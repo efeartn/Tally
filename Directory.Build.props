@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version Condition="'$(Version)' == ''">0.4.0</Version>
+    <Version Condition="'$(Version)' == ''">0.5.0</Version>
     <Product>Tally</Product>
     <Company>Tally Contributors</Company>
     <Authors>Tally Contributors</Authors>
@@ -9,7 +9,7 @@
     <PackageProjectUrl>https://github.com/efeartn/Tally</PackageProjectUrl>
     <RepositoryUrl>https://github.com/efeartn/Tally</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageTags>steam;steam-achievements;achievement-manager;steam-idler;game-idler;backup;lightweight;portable;windows;avalonia;avaloniaui;dotnet;foss;gplv3</PackageTags>
+    <PackageTags>steam;steam-achievements;achievement-manager;steam-idler;game-idler;backup;lightweight;portable;windows;macos;linux;cross-platform;avalonia;avaloniaui;dotnet;foss;gplv3</PackageTags>
     <NeutralLanguage>en-US</NeutralLanguage>
     <Deterministic>true</Deterministic>
   </PropertyGroup>

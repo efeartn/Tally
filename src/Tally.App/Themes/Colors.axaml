@@ -3,8 +3,8 @@
                     xmlns:media="clr-namespace:Avalonia.Media;assembly=Avalonia.Base">
 
     <!-- Typography Families (bundled Inter + crisp UI/monospace fallbacks) -->
-    <FontFamily x:Key="DisplayFont">fonts:Inter#Inter, Segoe UI Variable, Segoe UI, sans-serif</FontFamily>
-    <FontFamily x:Key="MonoFont">JetBrains Mono, Cascadia Mono, Consolas, monospace</FontFamily>
+    <FontFamily x:Key="DisplayFont">fonts:Inter#Inter, Segoe UI Variable, SF Pro Text, Ubuntu, Cantarell, sans-serif</FontFamily>
+    <FontFamily x:Key="MonoFont">JetBrains Mono, SF Mono, Cascadia Mono, Ubuntu Mono, Consolas, monospace</FontFamily>
 
     <!-- Obsidian Glass Surfaces -->
     <SolidColorBrush x:Key="WindowBaseBrush" Color="#E60A0C10" />
@@ -19,6 +19,11 @@
     <SolidColorBrush x:Key="ModalSurfaceBrush" Color="#F5151923" />
     <SolidColorBrush x:Key="OverlayScrimBrush" Color="#B005070B" />
     <SolidColorBrush x:Key="ArtPlaceholderBrush" Color="#FF181C26" />
+    <LinearGradientBrush x:Key="CardTopScrimBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0.0" Color="#CC080A0F" />
+        <GradientStop Offset="0.55" Color="#58080A0F" />
+        <GradientStop Offset="1.0" Color="#00080A0F" />
+    </LinearGradientBrush>
 
     <!-- Luminous White-Alpha Hairlines -->
     <SolidColorBrush x:Key="BorderSubtleBrush" Color="#18FFFFFF" />

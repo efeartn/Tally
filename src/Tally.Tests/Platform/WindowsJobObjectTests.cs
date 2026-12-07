@@ -6,7 +6,7 @@ namespace Tally.Tests.Platform;
 
 public sealed class WindowsJobObjectTests
 {
-    [Fact]
+    [WindowsOnlyFact]
     public void Dispose_KillsAssignedChildProcessImmediately()
     {
         using var job = new WindowsJobObject();

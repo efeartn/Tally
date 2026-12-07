@@ -34,6 +34,17 @@ public sealed partial class MainWindow : Window
         Closing += OnWindowClosing;
         Closed += (_, _) => viewModel.PropertyChanged -= OnViewModelPropertyChanged;
 
+        if (viewModel.IsMacOsPlatform)
+        {
+            ExtendClientAreaChromeHints = Avalonia.Platform.ExtendClientAreaChromeHints.PreferSystemChrome;
+            Classes.Set("mac-os", true);
+        }
+        else
+        {
+            ExtendClientAreaChromeHints = Avalonia.Platform.ExtendClientAreaChromeHints.NoChrome;
+            Classes.Set("mac-os", false);
+        }
+
         ApplyLowRamMode(viewModel.LowRamMode);
     }
 
@@ -46,9 +57,46 @@ public sealed partial class MainWindow : Window
     public void ApplyLowRamMode(bool lowRamMode)
     {
         Classes.Set("low-ram", lowRamMode);
-        TransparencyLevelHint = lowRamMode
-            ? [WindowTransparencyLevel.None]
-            : [WindowTransparencyLevel.Mica, WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.None];
+        if (lowRamMode)
+        {
+            TransparencyLevelHint = [WindowTransparencyLevel.None];
+        }
+        else if (OperatingSystem.IsWindows())
+        {
+            TransparencyLevelHint = [WindowTransparencyLevel.Mica, WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.None];
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            TransparencyLevelHint = [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.Blur, WindowTransparencyLevel.None];
+        }
+        else
+        {
+            TransparencyLevelHint = [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.None];
+        }
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty)
+        {
+            bool isMaximized = WindowState == WindowState.Maximized;
+            Classes.Set("maximized", isMaximized);
+            UpdateMaximizeButtonGlyph(isMaximized);
+        }
+        else if (change.Property == ActualTransparencyLevelProperty)
+        {
+            Classes.Set("no-transparency", ActualTransparencyLevel == WindowTransparencyLevel.None);
+        }
+    }
+
+    private void UpdateMaximizeButtonGlyph(bool isMaximized)
+    {
+        if (MaximizeGlyph is not null && RestoreGlyph is not null)
+        {
+            MaximizeGlyph.IsVisible = !isMaximized;
+            RestoreGlyph.IsVisible = isMaximized;
+        }
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -123,7 +171,14 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        if (e.Key == Key.F5)
+        {
+            vm.RefreshSteamAndLibraryCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
+        if (!HasPrimaryModifier(e.KeyModifiers, vm.IsMacOsPlatform))
         {
             return;
         }
@@ -143,6 +198,22 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        if (e.Key == Key.R)
+        {
+            vm.RefreshSteamAndLibraryCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.S &&
+            vm.ActiveSection == AppSection.Achievements &&
+            vm.CommitChangesCommand.CanExecute(null))
+        {
+            vm.CommitChangesCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.A &&
             vm.ActiveSection == AppSection.Achievements &&
             vm.ManagerSubTab == ManagerSubTabKind.Achievements &&
@@ -153,6 +224,11 @@ public sealed partial class MainWindow : Window
             e.Handled = true;
         }
     }
+
+    private static bool HasPrimaryModifier(KeyModifiers modifiers, bool isMacOs) =>
+        isMacOs
+            ? modifiers.HasFlag(KeyModifiers.Meta) || modifiers.HasFlag(KeyModifiers.Control)
+            : modifiers.HasFlag(KeyModifiers.Control);
 
     private void FocusActiveSearchBox(MainViewModel vm)
     {
@@ -246,7 +322,7 @@ public sealed partial class MainWindow : Window
 
         if (e.Key == Key.Enter)
         {
-            if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            if (HasPrimaryModifier(e.KeyModifiers, vm.IsMacOsPlatform))
             {
                 vm.IdleQuickSwitcherItemCommand.Execute(null);
             }
@@ -255,6 +331,56 @@ public sealed partial class MainWindow : Window
                 vm.ExecuteQuickSwitcherItemCommand.Execute(null);
             }
 
+            e.Handled = true;
+        }
+    }
+
+    private void OnQuickSwitcherListDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (e.Source is Visual visual && IsInteractiveElement(visual))
+        {
+            return;
+        }
+
+        if (e.Source is Visual src &&
+            src.FindAncestorOfType<ListBoxItem>(includeSelf: true) is { DataContext: QuickSwitcherItem item })
+        {
+            ViewModel?.ExecuteQuickSwitcherItemCommand.Execute(item);
+            e.Handled = true;
+        }
+    }
+
+    private void OnInputSubmitKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter)
+        {
+            return;
+        }
+
+        MainViewModel? vm = ViewModel;
+        if (vm is null)
+        {
+            return;
+        }
+
+        if (sender == LibraryManualAppIdBox || sender == EmptyManagerAppIdBox)
+        {
+            vm.LoadManualAppIdCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (sender == IdlerCustomAutoStopBox)
+        {
+            vm.ApplyCustomAutoStopCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (sender == IdlerManualAppIdBox)
+        {
+            vm.StartIdleByManualAppIdCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (sender == IdlerNewPresetBox)
+        {
+            vm.SaveIdlerPresetCommand.Execute(null);
             e.Handled = true;
         }
     }

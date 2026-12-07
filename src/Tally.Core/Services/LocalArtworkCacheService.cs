@@ -2,23 +2,32 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net.Http;
 using Tally.Core.Abstractions;
+using Tally.Core.Settings;
 
 namespace Tally.Core.Services;
 
 /// <summary>
 /// Resolves Steam header artwork in-place from local Steam librarycache first (zero network/disk duplication),
-/// falling back to Steam public CDN (including modern hashed header/capsule paths) cached under %LocalAppData%\Tally\cache.
+/// falling back to Steam public CDN (including modern hashed header/capsule paths) cached under Tally's cache directory.
 /// </summary>
 public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
 {
+    private static readonly StringComparer PathComparer = OperatingSystem.IsLinux()
+        ? StringComparer.Ordinal
+        : StringComparer.OrdinalIgnoreCase;
+
+    private static readonly StringComparison PathComparison = OperatingSystem.IsLinux()
+        ? StringComparison.Ordinal
+        : StringComparison.OrdinalIgnoreCase;
+
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _keyLocks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _keyLocks = new(PathComparer);
 
     public LocalArtworkCacheService(string? cacheDirectory = null, HttpMessageHandler? messageHandler = null)
     {
         CacheDirectory = string.IsNullOrWhiteSpace(cacheDirectory)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Tally", "cache")
+            ? Path.Combine(AppDataPaths.GetTallyDataDirectory(), "cache")
             : cacheDirectory;
 
         if (messageHandler is not null)
@@ -37,7 +46,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
                 Timeout = TimeSpan.FromSeconds(8),
                 MaxResponseContentBufferSize = 10 * 1024 * 1024,
             };
-            string version = typeof(LocalArtworkCacheService).Assembly.GetName().Version?.ToString(3) ?? "0.2.0";
+            string version = typeof(LocalArtworkCacheService).Assembly.GetName().Version?.ToString(3) ?? "0.5.0";
             _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd($"Tally/{version} (+https://github.com/efeartn/Tally)");
             _ownsHttpClient = true;
         }
@@ -128,7 +137,10 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
     {
         try
         {
-            string cleaned = relativeAsset.Trim().TrimStart('/', '\\').Replace('/', Path.DirectorySeparatorChar);
+            string cleaned = relativeAsset.Trim()
+                .TrimStart('/', '\\')
+                .Replace('/', Path.DirectorySeparatorChar)
+                .Replace('\\', Path.DirectorySeparatorChar);
             if (string.IsNullOrWhiteSpace(cleaned) || Path.IsPathRooted(cleaned))
             {
                 return null;
@@ -147,7 +159,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
             }
 
             string candidate = Path.GetFullPath(Path.Combine(fullBase, Path.Combine(segments)));
-            return candidate.StartsWith(fullBase, StringComparison.OrdinalIgnoreCase) ? candidate : null;
+            return candidate.StartsWith(fullBase, PathComparison) ? candidate : null;
         }
         catch
         {

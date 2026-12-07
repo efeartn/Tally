@@ -36,6 +36,7 @@
     <!-- Window Chrome Captions -->
     <StreamGeometry x:Key="Icon.Minimize">M 5 12 H 19</StreamGeometry>
     <StreamGeometry x:Key="Icon.Maximize">M 5.5 5.5 H 18.5 V 18.5 H 5.5 Z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Restore">M 6 9 H 15 V 18 H 6 Z M 9 9 V 6 H 18 V 15 H 15</StreamGeometry>
     <StreamGeometry x:Key="Icon.Close">M 6 6 L 18 18 M 18 6 L 6 18</StreamGeometry>
 
 </ResourceDictionary>

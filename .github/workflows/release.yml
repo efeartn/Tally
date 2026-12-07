@@ -9,8 +9,8 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    name: Build & Publish Setup + Portable (win-x64)
+  build-windows:
+    name: Build Windows (win-x64)
     runs-on: windows-latest
 
     steps:
@@ -93,23 +93,237 @@ jobs:
           $outputDir = (Resolve-Path "dist").Path
           & $iscc "/DMyAppVersion=$version" "/DSourceDir=$sourceDir" "/DOutputDir=$outputDir" "installer/Tally.iss"
 
-      - name: Generate SHA256SUMS.txt
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: |
+            dist/Tally-Setup-win-x64.exe
+            dist/Tally-Portable-win-x64.exe
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS (arm64 & x64)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore Tally.sln
+
+      - name: Run unit & integration tests
+        run: dotnet test Tally.sln -c Release --no-restore --verbosity normal
+
+      - name: Build Tally.icns iconset
+        run: |
+          set -euo pipefail
+          mkdir -p dist/Tally.iconset
+          cp assets/tally-16.png   dist/Tally.iconset/icon_16x16.png
+          cp assets/tally-32.png   dist/Tally.iconset/icon_16x16@2x.png
+          cp assets/tally-32.png   dist/Tally.iconset/icon_32x32.png
+          cp assets/tally-64.png   dist/Tally.iconset/icon_32x32@2x.png
+          cp assets/tally-128.png  dist/Tally.iconset/icon_128x128.png
+          cp assets/tally-256.png  dist/Tally.iconset/icon_128x128@2x.png
+          cp assets/tally-256.png  dist/Tally.iconset/icon_256x256.png
+          cp assets/tally-512.png  dist/Tally.iconset/icon_256x256@2x.png
+          cp assets/tally-512.png  dist/Tally.iconset/icon_512x512.png
+          cp assets/tally-1024.png dist/Tally.iconset/icon_512x512@2x.png
+          iconutil -c icns dist/Tally.iconset -o dist/Tally.icns
+
+      - name: Publish & package macOS DMGs (arm64 & x64)
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+
+          for TARGET in "arm64:osx-arm64" "x64:osx-x64"; do
+            ARCH="${TARGET%%:*}"
+            RID="${TARGET##*:}"
+            STAGE="dist/stage-${RID}"
+            DMG_ROOT="dist/dmg-${ARCH}"
+            APP_DIR="${DMG_ROOT}/Tally.app"
+
+            dotnet publish src/Tally.App/Tally.App.csproj \
+              -c Release \
+              -r "${RID}" \
+              --self-contained true \
+              -p:PublishSingleFile=true \
+              -p:IncludeNativeLibrariesForSelfExtract=true \
+              -p:DebugType=none \
+              -p:DebugSymbols=false \
+              -p:Version="${VERSION}" \
+              -o "${STAGE}"
+
+            rm -rf "${DMG_ROOT}"
+            mkdir -p "${APP_DIR}/Contents/MacOS" "${APP_DIR}/Contents/Resources"
+            cp "${STAGE}/Tally" "${APP_DIR}/Contents/MacOS/Tally"
+            chmod +x "${APP_DIR}/Contents/MacOS/Tally"
+            cp dist/Tally.icns "${APP_DIR}/Contents/Resources/Tally.icns"
+            sed "s/{{VERSION}}/${VERSION}/g" packaging/macos/Info.plist.template > "${APP_DIR}/Contents/Info.plist"
+
+            codesign --force --deep --sign - "${APP_DIR}"
+            ln -s /Applications "${DMG_ROOT}/Applications"
+
+            hdiutil create \
+              -volname "Tally" \
+              -srcfolder "${DMG_ROOT}" \
+              -ov \
+              -format UDZO \
+              "dist/Tally-macOS-${ARCH}.dmg"
+          done
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos
+          path: |
+            dist/Tally-macOS-arm64.dmg
+            dist/Tally-macOS-x64.dmg
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Linux (x64 & arm64)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore Tally.sln
+
+      - name: Run unit & integration tests
+        run: dotnet test Tally.sln -c Release --no-restore --verbosity normal
+
+      - name: Publish Linux tar.gz packages (x64 & arm64)
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          mkdir -p dist
+
+          for TARGET in "x64:linux-x64" "arm64:linux-arm64"; do
+            ARCH="${TARGET%%:*}"
+            RID="${TARGET##*:}"
+            STAGE="dist/stage-${RID}"
+            TAR_ROOT="dist/tar-${ARCH}"
+            PKG_DIR="${TAR_ROOT}/Tally-Linux-${ARCH}"
+
+            dotnet publish src/Tally.App/Tally.App.csproj \
+              -c Release \
+              -r "${RID}" \
+              --self-contained true \
+              -p:PublishSingleFile=true \
+              -p:IncludeNativeLibrariesForSelfExtract=true \
+              -p:DebugType=none \
+              -p:DebugSymbols=false \
+              -p:Version="${VERSION}" \
+              -o "${STAGE}"
+
+            rm -rf "${TAR_ROOT}"
+            mkdir -p "${PKG_DIR}"
+            cp "${STAGE}/Tally" "${PKG_DIR}/Tally"
+            chmod +x "${PKG_DIR}/Tally"
+            cp packaging/linux/tally.desktop "${PKG_DIR}/tally.desktop"
+            cp assets/tally.svg "${PKG_DIR}/tally.svg"
+            cp assets/tally-256.png "${PKG_DIR}/tally-256.png"
+            cp LICENSE "${PKG_DIR}/LICENSE"
+
+            tar -C "${TAR_ROOT}" -czf "dist/Tally-Linux-${ARCH}.tar.gz" "Tally-Linux-${ARCH}"
+          done
+
+      - name: Build Linux x64 AppImage
+        run: |
+          set -euo pipefail
+          APPDIR="dist/Tally.AppDir"
+          rm -rf "${APPDIR}"
+          mkdir -p \
+            "${APPDIR}/usr/bin" \
+            "${APPDIR}/usr/share/applications" \
+            "${APPDIR}/usr/share/icons/hicolor/256x256/apps" \
+            "${APPDIR}/usr/share/icons/hicolor/scalable/apps" \
+            "${APPDIR}/usr/share/metainfo"
+
+          cp dist/stage-linux-x64/Tally "${APPDIR}/usr/bin/Tally"
+          chmod +x "${APPDIR}/usr/bin/Tally"
+          cp packaging/linux/tally.desktop "${APPDIR}/tally.desktop"
+          cp packaging/linux/tally.desktop "${APPDIR}/usr/share/applications/tally.desktop"
+          cp assets/tally-256.png "${APPDIR}/tally.png"
+          cp assets/tally-256.png "${APPDIR}/.DirIcon"
+          cp assets/tally-256.png "${APPDIR}/usr/share/icons/hicolor/256x256/apps/tally.png"
+          cp assets/tally.svg "${APPDIR}/usr/share/icons/hicolor/scalable/apps/tally.svg"
+          cp packaging/linux/io.github.efeartn.Tally.metainfo.xml "${APPDIR}/usr/share/metainfo/io.github.efeartn.Tally.metainfo.xml"
+
+          printf '#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/bin/Tally" "$@"\n' > "${APPDIR}/AppRun"
+          chmod +x "${APPDIR}/AppRun"
+
+          curl -fsSL -o dist/appimagetool-x86_64.AppImage \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x dist/appimagetool-x86_64.AppImage
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./dist/appimagetool-x86_64.AppImage "${APPDIR}" "dist/Tally-Linux-x64.AppImage"
+          chmod +x "dist/Tally-Linux-x64.AppImage"
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux
+          path: |
+            dist/Tally-Linux-x64.AppImage
+            dist/Tally-Linux-x64.tar.gz
+            dist/Tally-Linux-arm64.tar.gz
+          if-no-files-found: error
+
+  publish-release:
+    name: Create GitHub Release & Checksums
+    needs: [build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Verify artifacts & generate SHA256SUMS.txt
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $artifacts = @(
             "Tally-Setup-win-x64.exe",
-            "Tally-Portable-win-x64.exe"
+            "Tally-Portable-win-x64.exe",
+            "Tally-macOS-arm64.dmg",
+            "Tally-macOS-x64.dmg",
+            "Tally-Linux-x64.AppImage",
+            "Tally-Linux-x64.tar.gz",
+            "Tally-Linux-arm64.tar.gz"
           )
+
           $lines = New-Object System.Collections.Generic.List[string]
           foreach ($name in $artifacts) {
             $path = Join-Path "dist" $name
             if (-not (Test-Path $path)) {
-              throw "Expected artifact $path was not generated."
+              throw "Expected release artifact $path is missing."
             }
             $hash = (Get-FileHash -Path $path -Algorithm SHA256).Hash.ToLowerInvariant()
             $lines.Add("$hash  $name")
           }
+
           $dest = Join-Path (Resolve-Path "dist") "SHA256SUMS.txt"
           [System.IO.File]::WriteAllText($dest, (($lines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
           Get-Content $dest
@@ -158,6 +372,11 @@ jobs:
             "release", "create", $tag,
             "dist/Tally-Setup-win-x64.exe",
             "dist/Tally-Portable-win-x64.exe",
+            "dist/Tally-macOS-arm64.dmg",
+            "dist/Tally-macOS-x64.dmg",
+            "dist/Tally-Linux-x64.AppImage",
+            "dist/Tally-Linux-x64.tar.gz",
+            "dist/Tally-Linux-arm64.tar.gz",
             "dist/SHA256SUMS.txt",
             "--title", "Tally $tag",
             "--verify-tag"

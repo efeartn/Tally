@@ -14,6 +14,8 @@
             <conv:InverseBoolConverter x:Key="InverseBoolConverter" />
             <conv:NullOrEmptyToBoolConverter x:Key="NullOrEmptyToBoolConverter" />
             <conv:NullOrEmptyToBoolConverter x:Key="InvertNullOrEmptyToBoolConverter" Invert="True" />
+            <conv:NullOrEmptyToBoolConverter x:Key="NullToFalseConverter" />
+            <conv:NullOrEmptyToBoolConverter x:Key="NullToTrueConverter" Invert="True" />
             <conv:EnumEqualsConverter x:Key="EnumEqualsConverter" />
             <conv:FilePathToBitmapConverter x:Key="FilePathToBitmapConverter" />
             <conv:EqualsMultiConverter x:Key="EqualsMultiConverter" />

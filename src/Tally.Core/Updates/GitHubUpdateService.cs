@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -7,8 +8,46 @@ namespace Tally.Core.Updates;
 
 public enum TallyInstallKind
 {
-    Portable,
-    Setup,
+    Portable = 0,
+    Setup = 1,
+    AppImage = 2,
+    MacAppBundle = 3,
+}
+
+public readonly record struct UpdatePlatform(string OsId, string ArchId)
+{
+    public static UpdatePlatform Current
+    {
+        get
+        {
+            string os = OperatingSystem.IsWindows() ? "win"
+                : OperatingSystem.IsMacOS() ? "osx"
+                : OperatingSystem.IsLinux() ? "linux"
+                : "unknown";
+            string arch = RuntimeInformation.ProcessArchitecture switch
+            {
+                Architecture.Arm64 => "arm64",
+                Architecture.X64 => "x64",
+                Architecture.X86 => "x86",
+                Architecture.Arm => "arm",
+                _ => RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant(),
+            };
+            return new UpdatePlatform(os, arch);
+        }
+    }
+
+    public string Rid => $"{OsId}-{ArchId}";
+
+    public string DisplayName => (OsId, ArchId) switch
+    {
+        ("win", "x64") => "Windows x64",
+        ("win", "arm64") => "Windows ARM64",
+        ("osx", "arm64") => "macOS Apple Silicon",
+        ("osx", "x64") => "macOS Intel",
+        ("linux", "x64") => "Linux x64",
+        ("linux", "arm64") => "Linux ARM64",
+        _ => $"{OsId} ({ArchId})",
+    };
 }
 
 public sealed record UpdateInfo(
@@ -122,13 +161,17 @@ public readonly record struct SemVer(int Major, int Minor, int Patch, string? Pr
 }
 
 /// <summary>
-/// Checks public GitHub Releases for newer Tally versions, selects Setup vs Portable asset automatically,
+/// Checks public GitHub Releases for newer Tally versions, selects the matching OS/architecture asset automatically,
 /// streams downloads with progress, and strictly verifies SHA-256 checksums against SHA256SUMS.txt.
 /// </summary>
 public sealed class GitHubUpdateService : IUpdateService
 {
     public const string DefaultLatestReleaseApiUrl = "https://api.github.com/repos/efeartn/Tally/releases/latest";
     private const int MaxTextResponseBytes = 1024 * 1024; // 1 MB cap for JSON metadata and SHA256SUMS.txt
+
+    private static readonly StringComparison PathComparison = OperatingSystem.IsLinux()
+        ? StringComparison.Ordinal
+        : StringComparison.OrdinalIgnoreCase;
 
     private readonly HttpClient _httpClient;
     private readonly string _latestReleaseApiUrl;
@@ -138,9 +181,11 @@ public sealed class GitHubUpdateService : IUpdateService
         TallyInstallKind? installKindOverride = null,
         string? latestReleaseApiUrl = null,
         string? downloadRootDirectory = null,
-        HttpMessageHandler? messageHandler = null)
+        HttpMessageHandler? messageHandler = null,
+        UpdatePlatform? targetPlatform = null)
     {
-        CurrentInstallKind = installKindOverride ?? DetectInstallKind();
+        TargetPlatform = targetPlatform ?? UpdatePlatform.Current;
+        CurrentInstallKind = installKindOverride ?? DetectInstallKind(platform: TargetPlatform);
         _latestReleaseApiUrl = string.IsNullOrWhiteSpace(latestReleaseApiUrl)
             ? DefaultLatestReleaseApiUrl
             : latestReleaseApiUrl;
@@ -152,14 +197,37 @@ public sealed class GitHubUpdateService : IUpdateService
             ? new HttpClient(messageHandler, disposeHandler: false)
             : new HttpClient();
         _httpClient.Timeout = TimeSpan.FromMinutes(10);
-        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("Tally-Updater/0.2 (+https://github.com/efeartn/Tally)");
+        string version = typeof(GitHubUpdateService).Assembly.GetName().Version?.ToString(3) ?? "0.5.0";
+        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd($"Tally-Updater/{version} (+https://github.com/efeartn/Tally)");
     }
 
     public TallyInstallKind CurrentInstallKind { get; }
+    public UpdatePlatform TargetPlatform { get; }
 
-    public static TallyInstallKind DetectInstallKind(string? baseDirectory = null)
+    public static TallyInstallKind DetectInstallKind(
+        string? baseDirectory = null,
+        Func<string, string?>? envLookup = null,
+        UpdatePlatform? platform = null)
     {
+        UpdatePlatform resolvedPlatform = platform ?? UpdatePlatform.Current;
+        Func<string, string?> getEnv = envLookup ?? Environment.GetEnvironmentVariable;
         string dir = string.IsNullOrWhiteSpace(baseDirectory) ? AppContext.BaseDirectory : baseDirectory;
+
+        if (string.Equals(resolvedPlatform.OsId, "linux", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(getEnv("APPIMAGE")))
+        {
+            return TallyInstallKind.AppImage;
+        }
+
+        if (string.Equals(resolvedPlatform.OsId, "osx", StringComparison.OrdinalIgnoreCase))
+        {
+            string normalized = dir.Replace('\\', '/');
+            if (normalized.Contains(".app/Contents/MacOS", StringComparison.OrdinalIgnoreCase))
+            {
+                return TallyInstallKind.MacAppBundle;
+            }
+        }
+
         return File.Exists(Path.Combine(dir, ".installed"))
             ? TallyInstallKind.Setup
             : TallyInstallKind.Portable;
@@ -230,10 +298,10 @@ public sealed class GitHubUpdateService : IUpdateService
             }
         }
 
-        var selectedAsset = SelectMatchingAsset(assets, CurrentInstallKind);
+        var selectedAsset = SelectMatchingAsset(assets, CurrentInstallKind, TargetPlatform);
         if (selectedAsset is null)
         {
-            return new UpdateCheckResult(false, null, $"Release {tagName} has no compatible Windows x64 binary.");
+            return new UpdateCheckResult(false, null, $"Release {tagName} has no compatible binary for {TargetPlatform.DisplayName}.");
         }
 
         string? checksumsUrl = assets
@@ -266,7 +334,7 @@ public sealed class GitHubUpdateService : IUpdateService
         string fullRoot = EnsureTrailingSeparator(Path.GetFullPath(_downloadRootDirectory));
         string targetDir = Path.GetFullPath(Path.Combine(fullRoot, safeTag));
         string targetPath = Path.GetFullPath(Path.Combine(targetDir, safeAsset));
-        if (!targetPath.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
+        if (!targetPath.StartsWith(fullRoot, PathComparison))
         {
             throw new InvalidDataException("Refusing unsafe update destination path.");
         }
@@ -371,27 +439,89 @@ public sealed class GitHubUpdateService : IUpdateService
 
     private static (string Name, string DownloadUrl, long Size)? SelectMatchingAsset(
         List<(string Name, string DownloadUrl, long Size)> assets,
-        TallyInstallKind kind)
+        TallyInstallKind kind,
+        UpdatePlatform platform)
     {
-        if (kind == TallyInstallKind.Setup)
+        string os = platform.OsId.ToLowerInvariant();
+        string arch = platform.ArchId.ToLowerInvariant();
+
+        if (os == "win")
         {
-            var exact = assets.FirstOrDefault(a =>
-                a.Name.Contains("setup", StringComparison.OrdinalIgnoreCase) &&
-                a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
-            return string.IsNullOrEmpty(exact.Name) ? null : exact;
+            if (kind == TallyInstallKind.Setup)
+            {
+                return FirstMatch(assets, a =>
+                        a.Name.Contains("setup", StringComparison.OrdinalIgnoreCase) &&
+                        a.Name.Contains($"win-{arch}", StringComparison.OrdinalIgnoreCase) &&
+                        a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    ?? FirstMatch(assets, a =>
+                        a.Name.Contains("setup", StringComparison.OrdinalIgnoreCase) &&
+                        a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+            }
+
+            return FirstMatch(assets, a =>
+                    a.Name.Contains("portable", StringComparison.OrdinalIgnoreCase) &&
+                    a.Name.Contains($"win-{arch}", StringComparison.OrdinalIgnoreCase) &&
+                    a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                ?? FirstMatch(assets, a =>
+                    a.Name.Contains("portable", StringComparison.OrdinalIgnoreCase) &&
+                    a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                ?? FirstMatch(assets, a =>
+                    string.Equals(a.Name, "Tally.exe", StringComparison.OrdinalIgnoreCase));
         }
 
-        var portable = assets.FirstOrDefault(a =>
-            a.Name.Contains("portable", StringComparison.OrdinalIgnoreCase) &&
-            a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrEmpty(portable.Name))
+        if (os == "osx")
         {
-            return portable;
+            return FirstMatch(assets, a =>
+                    (a.Name.Contains("macos", StringComparison.OrdinalIgnoreCase) ||
+                     a.Name.Contains("osx", StringComparison.OrdinalIgnoreCase)) &&
+                    a.Name.Contains(arch, StringComparison.OrdinalIgnoreCase) &&
+                    a.Name.EndsWith(".dmg", StringComparison.OrdinalIgnoreCase))
+                ?? FirstMatch(assets, a =>
+                    (a.Name.Contains("macos", StringComparison.OrdinalIgnoreCase) ||
+                     a.Name.Contains("osx", StringComparison.OrdinalIgnoreCase)) &&
+                    a.Name.Contains(arch, StringComparison.OrdinalIgnoreCase) &&
+                    a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
         }
 
-        var legacy = assets.FirstOrDefault(a =>
-            string.Equals(a.Name, "Tally.exe", StringComparison.OrdinalIgnoreCase));
-        return string.IsNullOrEmpty(legacy.Name) ? null : legacy;
+        if (os == "linux")
+        {
+            if (kind == TallyInstallKind.AppImage)
+            {
+                return FirstMatch(assets, a =>
+                        a.Name.Contains("linux", StringComparison.OrdinalIgnoreCase) &&
+                        a.Name.Contains(arch, StringComparison.OrdinalIgnoreCase) &&
+                        a.Name.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase))
+                    ?? FirstMatch(assets, a =>
+                        a.Name.Contains("linux", StringComparison.OrdinalIgnoreCase) &&
+                        a.Name.Contains(arch, StringComparison.OrdinalIgnoreCase) &&
+                        a.Name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase));
+            }
+
+            return FirstMatch(assets, a =>
+                    a.Name.Contains("linux", StringComparison.OrdinalIgnoreCase) &&
+                    a.Name.Contains(arch, StringComparison.OrdinalIgnoreCase) &&
+                    a.Name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase))
+                ?? FirstMatch(assets, a =>
+                    a.Name.Contains("linux", StringComparison.OrdinalIgnoreCase) &&
+                    a.Name.Contains(arch, StringComparison.OrdinalIgnoreCase) &&
+                    a.Name.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase));
+        }
+
+        return null;
+    }
+
+    private static (string Name, string DownloadUrl, long Size)? FirstMatch(
+        List<(string Name, string DownloadUrl, long Size)> assets,
+        Func<(string Name, string DownloadUrl, long Size), bool> predicate)
+    {
+        foreach (var asset in assets)
+        {
+            if (predicate(asset))
+            {
+                return asset;
+            }
+        }
+        return null;
     }
 
     private static async Task<string> ComputeSha256HexAsync(string path, CancellationToken ct)

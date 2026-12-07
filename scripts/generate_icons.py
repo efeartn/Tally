@@ -2,7 +2,7 @@
 
 Generates:
   - assets/tally.svg
-  - assets/tally-16.png, 32, 48, 64, 128, 256
+  - assets/tally-16.png, 32, 48, 64, 128, 256, 512, 1024
   - assets/tally.ico (multi-resolution 16..256)
 """
 
@@ -14,7 +14,8 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = ROOT / "assets"
-SIZES = [16, 32, 48, 64, 128, 256]
+SIZES = [16, 32, 48, 64, 128, 256, 512, 1024]
+ICO_SIZES = [16, 32, 48, 64, 128, 256]
 
 SVG_CONTENT = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
   <defs>
@@ -191,21 +192,22 @@ def main() -> None:
     svg_path.write_text(SVG_CONTENT, encoding="utf-8")
 
     master = render_master_image(1024)
-    png_images: list[Image.Image] = []
+    ico_images: list[Image.Image] = []
     for s in SIZES:
-        resized = master.resize((s, s), Image.Resampling.LANCZOS)
+        resized = master.resize((s, s), Image.Resampling.LANCZOS) if s != 1024 else master
         png_path = ASSETS_DIR / f"tally-{s}.png"
         resized.save(png_path, format="PNG")
-        png_images.append(resized)
+        if s in ICO_SIZES:
+            ico_images.append(resized)
         print(f"Generated {png_path} ({png_path.stat().st_size} bytes)")
 
     ico_path = ASSETS_DIR / "tally.ico"
-    # Save multi-resolution ICO with 256 as base and append_images for all sizes
-    png_images[-1].save(
+    # Save multi-resolution ICO with 256 as base and append_images for smaller sizes
+    ico_images[-1].save(
         ico_path,
         format="ICO",
-        sizes=[(s, s) for s in SIZES],
-        append_images=png_images[:-1],
+        sizes=[(s, s) for s in ICO_SIZES],
+        append_images=ico_images[:-1],
     )
     print(f"Generated {ico_path} ({ico_path.stat().st_size} bytes)")
 

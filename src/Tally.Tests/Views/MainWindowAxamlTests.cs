@@ -1,5 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Threading;
 using Tally.App.Themes;
 using Tally.App.ViewModels;
 using Tally.App.Views;
@@ -44,11 +46,22 @@ public sealed class MainWindowAxamlTests : IDisposable
                 new FakeProcessGuard(),
                 artwork,
                 settingsStore: new AppSettingsStore(settingsPath),
-                dispatchToUi: action => action(),
+                dispatchToUi: action =>
+                {
+                    if (Dispatcher.UIThread.CheckAccess())
+                    {
+                        action();
+                    }
+                    else
+                    {
+                        Dispatcher.UIThread.Post(action);
+                    }
+                },
                 applyAccentCallback: preset => ThemeAccentManager.ApplyAccent(preset),
                 searchDebounceMs: 0);
 
             window = new MainWindow(vm);
+            vm.Initialize();
             window.Show();
             window.UpdateLayout();
 
@@ -69,9 +82,16 @@ public sealed class MainWindowAxamlTests : IDisposable
             Assert.Equal(1, vm.SelectedBatchCount);
             Assert.Equal(1, vm.SelectedBatchLockedCount);
 
-            // Toggle Low-RAM mode -> toggles .low-ram CSS class & TransparencyLevelHint
+            // Toggle Low-RAM mode -> toggles .low-ram CSS class & platform-aware TransparencyLevelHint
             Assert.DoesNotContain("low-ram", window.Classes);
-            Assert.Contains(WindowTransparencyLevel.Mica, window.TransparencyLevelHint);
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.Contains(WindowTransparencyLevel.Mica, window.TransparencyLevelHint);
+            }
+            else
+            {
+                Assert.Contains(WindowTransparencyLevel.AcrylicBlur, window.TransparencyLevelHint);
+            }
 
             vm.LowRamMode = true;
             window.UpdateLayout();
@@ -81,7 +101,39 @@ public sealed class MainWindowAxamlTests : IDisposable
             vm.LowRamMode = false;
             window.UpdateLayout();
             Assert.DoesNotContain("low-ram", window.Classes);
-            Assert.Contains(WindowTransparencyLevel.Mica, window.TransparencyLevelHint);
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.Contains(WindowTransparencyLevel.Mica, window.TransparencyLevelHint);
+            }
+            else
+            {
+                Assert.Contains(WindowTransparencyLevel.AcrylicBlur, window.TransparencyLevelHint);
+            }
+
+            // Verify macOS chrome mode applies .mac-os class & PreferSystemChrome
+            var macVm = new MainViewModel(
+                new FakeSteamLocator(_rootDir),
+                new SteamLibraryScanner(),
+                supervisor,
+                idler,
+                new FakeProcessGuard(),
+                artwork,
+                settingsStore: new AppSettingsStore(Path.Combine(_rootDir, "mac_settings.json")),
+                dispatchToUi: action => action(),
+                searchDebounceMs: 0,
+                isMacOsOverride: true);
+            try
+            {
+                var macWindow = new MainWindow(macVm);
+                Assert.Contains("mac-os", macWindow.Classes);
+                Assert.Equal(Avalonia.Platform.ExtendClientAreaChromeHints.PreferSystemChrome, macWindow.ExtendClientAreaChromeHints);
+                macWindow.AllowRealClose();
+                macWindow.Close();
+            }
+            finally
+            {
+                macVm.Dispose();
+            }
 
             // Cycle sections, Settings Drawer, Quick Switcher, Drip Modal, and all 5 accent themes
             vm.ActiveSection = AppSection.Idler;
@@ -109,6 +161,31 @@ public sealed class MainWindowAxamlTests : IDisposable
             window.UpdateLayout();
             Assert.True(vm.IsDripModalOpen);
             vm.CloseDripModalCommand.Execute(null);
+
+            // Verify WindowState.Maximized toggles .maximized class and F5 / Ctrl+S shortcuts execute cleanly
+            window.WindowState = WindowState.Maximized;
+            window.UpdateLayout();
+            Assert.Contains("maximized", window.Classes);
+            window.WindowState = WindowState.Normal;
+            window.UpdateLayout();
+            Assert.DoesNotContain("maximized", window.Classes);
+
+            vm.FilteredAchievements[0].IsAchieved = true;
+            Assert.True(vm.HasPendingChanges);
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.S,
+                KeyModifiers = vm.IsMacOsPlatform ? KeyModifiers.Meta : KeyModifiers.Control,
+            });
+            await Task.Delay(50);
+            Assert.False(vm.HasPendingChanges);
+
+            window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.F5,
+            });
 
             window.AllowRealClose();
             window.Close();

@@ -10,7 +10,7 @@
         x:Class="Tally.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="Tally — Steam Achievement Manager &amp; Idler"
-        Icon="avares://Tally/Assets/tally.ico"
+        Icon="avares://Tally/Assets/tally-128.png"
         Width="1240"
         Height="800"
         MinWidth="980"
@@ -20,16 +20,7 @@
         ExtendClientAreaChromeHints="NoChrome"
         ExtendClientAreaTitleBarHeightHint="52">
 
-    <Window.Resources>
-        <conv:InverseBoolConverter x:Key="InverseBoolConverter" />
-        <conv:NullOrEmptyToBoolConverter x:Key="NullToFalseConverter" />
-        <conv:NullOrEmptyToBoolConverter x:Key="NullToTrueConverter" Invert="True" />
-        <conv:EnumEqualsConverter x:Key="EnumEqualsConverter" />
-        <conv:FilePathToBitmapConverter x:Key="FilePathToBitmapConverter" />
-        <conv:EqualsMultiConverter x:Key="EqualsMultiConverter" />
-    </Window.Resources>
-
-    <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1">
+    <Border x:Name="WindowFrame" Classes="window-frame">
         <Grid RowDefinitions="52,Auto,*,Auto">
 
             <!-- =========================================================
@@ -44,7 +35,7 @@
                 <Grid ColumnDefinitions="Auto,Auto,*,Auto">
 
                     <!-- Brand + Live Steam Indicator -->
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="0,0,18,0">
+                    <StackPanel Grid.Column="0" Classes="header-brand-host" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <Border Width="28" Height="28" CornerRadius="8"
                                 Background="{DynamicResource AccentSubtleBrush}"
                                 BorderBrush="{DynamicResource AccentBorderBrush}"
@@ -59,8 +50,9 @@
                                   VerticalAlignment="Center" />
                         </Border>
                         <TextBlock Text="Tally" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Border Background="#12FFFFFF" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1"
-                                CornerRadius="999" Padding="8,3" VerticalAlignment="Center">
+                        <Button Classes="status-pill"
+                                Command="{Binding RefreshSteamAndLibraryCommand}"
+                                ToolTip.Tip="Click to refresh Steam status &amp; library (F5)">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Ellipse Width="7" Height="7" VerticalAlignment="Center"
                                          Fill="{StaticResource SuccessBrush}"
@@ -75,7 +67,7 @@
                                            TextTrimming="CharacterEllipsis"
                                            VerticalAlignment="Center" />
                             </StackPanel>
-                        </Border>
+                        </Button>
                     </StackPanel>
 
                     <!-- Segmented Top Navigation -->
@@ -128,12 +120,13 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Raycast Command Pill (Ctrl+K) -->
+                    <!-- Raycast Command Pill (Ctrl+K / Cmd+K) -->
                     <Button Grid.Column="2"
-                            HorizontalAlignment="Center"
+                            HorizontalAlignment="Stretch"
                             VerticalAlignment="Center"
-                            MinWidth="240"
-                            MaxWidth="360"
+                            MinWidth="200"
+                            MaxWidth="340"
+                            Margin="12,0"
                             Background="{StaticResource InputSurfaceBrush}"
                             BorderBrush="{StaticResource BorderSubtleBrush}"
                             BorderThickness="1"
@@ -141,15 +134,15 @@
                             Padding="10,6"
                             Cursor="Hand"
                             Click="OnOpenQuickSwitcherClick"
-                            ToolTip.Tip="Quick Switcher &amp; AppID Jump (Ctrl+K)">
-                        <Grid ColumnDefinitions="Auto,*,Auto" Width="250">
+                            ToolTip.Tip="Quick Switcher &amp; AppID Jump">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
                             <Path Grid.Column="0" Classes="icon" Data="{StaticResource Icon.Command}"
                                   Stroke="{StaticResource TextMutedBrush}" Width="13" Height="13" Margin="0,0,8,0" />
                             <TextBlock Grid.Column="1" Text="Jump to game or AppID..." FontSize="12"
-                                       Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                                       Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             <Border Grid.Column="2" Background="#16FFFFFF" BorderBrush="{StaticResource BorderSubtleBrush}"
-                                    BorderThickness="1" CornerRadius="5" Padding="6,1">
-                                <TextBlock Text="Ctrl K" FontSize="10.5" FontFamily="{StaticResource MonoFont}"
+                                    BorderThickness="1" CornerRadius="5" Padding="6,1" Margin="8,0,0,0">
+                                <TextBlock Text="{Binding QuickSwitcherShortcutBadge}" FontSize="10.5" FontFamily="{StaticResource MonoFont}"
                                            Foreground="{StaticResource TextSecondaryBrush}" />
                             </Border>
                         </Grid>
@@ -170,7 +163,7 @@
 
                         <Button Classes="ray-btn ray-ghost"
                                 Command="{Binding RefreshSteamAndLibraryCommand}"
-                                ToolTip.Tip="Refresh Steam library &amp; status">
+                                ToolTip.Tip="Refresh Steam library &amp; status (F5)">
                             <Path Classes="icon" Data="{StaticResource Icon.Refresh}" Stroke="{StaticResource TextSecondaryBrush}" Width="14" Height="14" />
                         </Button>
 
@@ -180,19 +173,25 @@
                             <Path Classes="icon" Data="{StaticResource Icon.Settings}" Stroke="{StaticResource TextSecondaryBrush}" Width="15" Height="15" />
                         </Button>
 
-                        <Border Width="1" Height="18" Background="{StaticResource BorderSubtleBrush}" Margin="4,0" />
+                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                                    IsVisible="{Binding ShowCustomWindowControls}">
+                            <Border Width="1" Height="18" Background="{StaticResource BorderSubtleBrush}" Margin="4,0" />
 
-                        <Button Classes="caption-btn" Click="OnMinimizeWindowClick" ToolTip.Tip="Minimize">
-                            <Border Width="10" Height="1.5" CornerRadius="1"
-                                    Background="{StaticResource TextSecondaryBrush}"
-                                    VerticalAlignment="Center" HorizontalAlignment="Center" />
-                        </Button>
-                        <Button Classes="caption-btn" Click="OnMaximizeWindowClick" ToolTip.Tip="Maximize / Restore">
-                            <Path Classes="icon" Data="{StaticResource Icon.Maximize}" Stroke="{StaticResource TextSecondaryBrush}" Width="11" Height="11" />
-                        </Button>
-                        <Button Classes="caption-btn caption-close" Click="OnCloseWindowClick" ToolTip.Tip="Close">
-                            <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource TextSecondaryBrush}" Width="11" Height="11" />
-                        </Button>
+                            <Button Classes="caption-btn" Click="OnMinimizeWindowClick" ToolTip.Tip="Minimize">
+                                <Border Width="10" Height="1.5" CornerRadius="1"
+                                        Background="{StaticResource TextSecondaryBrush}"
+                                        VerticalAlignment="Center" HorizontalAlignment="Center" />
+                            </Button>
+                            <Button Classes="caption-btn" Click="OnMaximizeWindowClick" ToolTip.Tip="Maximize / Restore">
+                                <Panel>
+                                    <Path x:Name="MaximizeGlyph" Classes="icon" Data="{StaticResource Icon.Maximize}" Stroke="{StaticResource TextSecondaryBrush}" Width="11" Height="11" />
+                                    <Path x:Name="RestoreGlyph" Classes="icon" Data="{StaticResource Icon.Restore}" Stroke="{StaticResource TextSecondaryBrush}" Width="11" Height="11" IsVisible="False" />
+                                </Panel>
+                            </Button>
+                            <Button Classes="caption-btn caption-close" Click="OnCloseWindowClick" ToolTip.Tip="Close">
+                                <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource TextSecondaryBrush}" Width="11" Height="11" />
+                            </Button>
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -272,7 +271,7 @@
                                 <TextBox x:Name="LibrarySearchBox"
                                          Classes="ray-input"
                                          Text="{Binding LibrarySearchQuery}"
-                                         Watermark="Search library... (Ctrl+F)" />
+                                         Watermark="{Binding LibrarySearchWatermark}" />
                                 <Button Grid.Column="1"
                                         Classes="ray-ghost"
                                         IsVisible="{Binding LibrarySearchQuery, Converter={StaticResource NullToFalseConverter}}"
@@ -292,19 +291,27 @@
 
                                 <Border Width="1" Height="18" Background="{StaticResource BorderSubtleBrush}" Margin="4,0" />
 
-                                <Button Classes="ray-btn ray-ghost" Command="{Binding ToggleGridViewCommand}" CommandParameter="grid" ToolTip.Tip="Grid view">
-                                    <Path Classes="icon" Data="{StaticResource Icon.Grid}" Stroke="{StaticResource TextPrimaryBrush}" Width="14" Height="14" />
-                                </Button>
-                                <Button Classes="ray-btn ray-ghost" Command="{Binding ToggleGridViewCommand}" CommandParameter="list" ToolTip.Tip="Compact list view">
-                                    <Path Classes="icon" Data="{StaticResource Icon.List}" Stroke="{StaticResource TextPrimaryBrush}" Width="14" Height="14" />
-                                </Button>
+                                <RadioButton Classes="chip-pill" GroupName="LibViewMode" Padding="8,6"
+                                             IsChecked="{Binding UseGridView, Mode=OneWay}"
+                                             Command="{Binding ToggleGridViewCommand}" CommandParameter="grid"
+                                             ToolTip.Tip="Grid view">
+                                    <Path Classes="icon" Data="{StaticResource Icon.Grid}" Stroke="{Binding $parent[RadioButton].Foreground}" Width="13" Height="13" />
+                                </RadioButton>
+                                <RadioButton Classes="chip-pill" GroupName="LibViewMode" Padding="8,6"
+                                             IsChecked="{Binding UseGridView, Converter={StaticResource InverseBoolConverter}, Mode=OneWay}"
+                                             Command="{Binding ToggleGridViewCommand}" CommandParameter="list"
+                                             ToolTip.Tip="Compact list view">
+                                    <Path Classes="icon" Data="{StaticResource Icon.List}" Stroke="{Binding $parent[RadioButton].Foreground}" Width="13" Height="13" />
+                                </RadioButton>
 
                                 <Border Width="1" Height="18" Background="{StaticResource BorderSubtleBrush}" Margin="4,0" />
 
-                                <TextBox Classes="ray-input"
+                                <TextBox x:Name="LibraryManualAppIdBox"
+                                         Classes="ray-input"
                                          Width="86"
                                          Text="{Binding ManualAppIdText}"
-                                         Watermark="AppID" />
+                                         Watermark="AppID"
+                                         KeyDown="OnInputSubmitKeyDown" />
                                 <Button Classes="ray-btn ray-accent-subtle"
                                         Command="{Binding LoadManualAppIdCommand}"
                                         Content="Load"
@@ -370,8 +377,8 @@
                                                             <Image Source="{Binding HeaderImagePath, Converter={StaticResource FilePathToBitmapConverter}}"
                                                                    Stretch="UniformToFill" />
 
-                                                            <!-- Subtle top gradient for crisp chip legibility -->
-                                                            <Border Background="#60080A0F" Height="42" VerticalAlignment="Top" />
+                                                            <!-- Smooth gradient scrim for crisp chip legibility -->
+                                                            <Border Background="{StaticResource CardTopScrimBrush}" Height="54" VerticalAlignment="Top" />
 
                                                             <!-- Status Chips -->
                                                             <StackPanel Orientation="Horizontal" Spacing="6"
@@ -403,10 +410,12 @@
                                                                         Command="{Binding $parent[views:MainWindow].ViewModel.ToggleFavoriteGameCommand}"
                                                                         CommandParameter="{Binding AppId}"
                                                                         Background="#B80D1018" BorderBrush="{StaticResource BorderSubtleBrush}"
-                                                                        Padding="6,4" CornerRadius="7"
+                                                                        Padding="6,5" CornerRadius="7"
                                                                         ToolTip.Tip="{Binding FavoriteMenuHeader}">
-                                                                    <TextBlock Text="{Binding FavoriteGlyph}" FontSize="12"
-                                                                               Foreground="{StaticResource WarningTextBrush}" />
+                                                                    <Path Classes="icon star-icon"
+                                                                          Classes.favorite="{Binding IsFavorite}"
+                                                                          Data="{StaticResource Icon.Star}"
+                                                                          Width="12" Height="12" />
                                                                 </Button>
                                                                 <Button Classes="ray-btn"
                                                                         Command="{Binding $parent[views:MainWindow].ViewModel.ToggleIdleGameCommand}"
@@ -493,8 +502,12 @@
                                         </StackPanel>
                                         <Button Grid.Column="2" Classes="ray-btn ray-ghost" Margin="0,0,6,0"
                                                 Command="{Binding $parent[views:MainWindow].ViewModel.ToggleFavoriteGameCommand}"
-                                                CommandParameter="{Binding AppId}">
-                                            <TextBlock Text="{Binding FavoriteGlyph}" Foreground="{StaticResource WarningTextBrush}" />
+                                                CommandParameter="{Binding AppId}"
+                                                ToolTip.Tip="{Binding FavoriteMenuHeader}">
+                                            <Path Classes="icon star-icon"
+                                                  Classes.favorite="{Binding IsFavorite}"
+                                                  Data="{StaticResource Icon.Star}"
+                                                  Width="13" Height="13" />
                                         </Button>
                                         <Button Grid.Column="3" Classes="ray-btn"
                                                 Command="{Binding $parent[views:MainWindow].ViewModel.ToggleIdleGameCommand}"
@@ -545,7 +558,10 @@
                             <TextBlock Text="Pick a game from your Library, press Ctrl+K to jump quickly, or load any Steam AppID below."
                                        FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" TextAlignment="Center" />
                             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
-                                <TextBox Classes="ray-input" Width="130" Text="{Binding ManualAppIdText}" Watermark="Enter AppID..." />
+                                <TextBox x:Name="EmptyManagerAppIdBox"
+                                         Classes="ray-input" Width="130"
+                                         Text="{Binding ManualAppIdText}" Watermark="Enter AppID..."
+                                         KeyDown="OnInputSubmitKeyDown" />
                                 <Button Classes="ray-btn ray-primary" Command="{Binding LoadManualAppIdCommand}" Content="Load Game" />
                                 <Button Classes="ray-btn" Command="{Binding BackToGamesCommand}" Content="Open Library" />
                             </StackPanel>
@@ -585,10 +601,12 @@
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <Button Classes="ray-btn" Command="{Binding ToggleIdleGameCommand}" CommandParameter="{Binding SelectedGameAppId}" ToolTip.Tip="Toggle Steam game idler">
+                                    <Button Classes="ray-btn"
+                                            Classes.ray-success-active="{Binding IsSelectedGameIdling}"
+                                            Command="{Binding ToggleIdleGameCommand}" CommandParameter="{Binding SelectedGameAppId}" ToolTip.Tip="Toggle Steam game idler">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <Path Classes="icon" Data="{StaticResource Icon.Idler}" Stroke="{StaticResource TextPrimaryBrush}" Width="13" Height="13" />
-                                            <TextBlock Text="Idler" FontSize="12" />
+                                            <Path Classes="icon" Data="{StaticResource Icon.Idler}" Stroke="{Binding $parent[Button].Foreground}" Width="13" Height="13" />
+                                            <TextBlock Text="{Binding SelectedGameIdlerButtonText}" FontSize="12" Foreground="{Binding $parent[Button].Foreground}" />
                                         </StackPanel>
                                     </Button>
                                     <Button Classes="ray-btn" Command="{Binding ExportBackupCommand}" ToolTip.Tip="Export JSON backup">
@@ -638,12 +656,19 @@
                                                      IsChecked="{Binding AchievementFilter, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Hidden, Mode=TwoWay}" />
                                     </StackPanel>
 
-                                    <TextBox Grid.Column="1"
-                                             x:Name="AchievementSearchBox"
-                                             Classes="ray-input"
-                                             Margin="10,0"
-                                             Text="{Binding AchievementSearchQuery}"
-                                             Watermark="Search achievements... (Ctrl+F)" />
+                                    <Grid Grid.Column="1" Margin="10,0" ColumnDefinitions="*,Auto">
+                                        <TextBox x:Name="AchievementSearchBox"
+                                                 Classes="ray-input"
+                                                 Text="{Binding AchievementSearchQuery}"
+                                                 Watermark="{Binding AchievementSearchWatermark}" />
+                                        <Button Grid.Column="1"
+                                                Classes="ray-ghost"
+                                                IsVisible="{Binding AchievementSearchQuery, Converter={StaticResource NullToFalseConverter}}"
+                                                Command="{Binding ClearAchievementSearchCommand}"
+                                                Margin="4,0,0,0">
+                                            <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource TextSecondaryBrush}" Width="11" Height="11" />
+                                        </Button>
+                                    </Grid>
 
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
                                         <ToggleButton Classes="ray-toggle"
@@ -680,12 +705,19 @@
                                 <!-- Stats Controls -->
                                 <Grid Grid.Column="1" ColumnDefinitions="*,Auto"
                                       IsVisible="{Binding ManagerSubTab, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Stats}">
-                                    <TextBox Grid.Column="0"
-                                             x:Name="StatsSearchBox"
-                                             Classes="ray-input"
-                                             Margin="0,0,10,0"
-                                             Text="{Binding StatsSearchQuery}"
-                                             Watermark="Search stats by display name or API ID... (Ctrl+F)" />
+                                    <Grid Grid.Column="0" Margin="0,0,10,0" ColumnDefinitions="*,Auto">
+                                        <TextBox x:Name="StatsSearchBox"
+                                                 Classes="ray-input"
+                                                 Text="{Binding StatsSearchQuery}"
+                                                 Watermark="{Binding StatsSearchWatermark}" />
+                                        <Button Grid.Column="1"
+                                                Classes="ray-ghost"
+                                                IsVisible="{Binding StatsSearchQuery, Converter={StaticResource NullToFalseConverter}}"
+                                                Command="{Binding ClearStatsSearchCommand}"
+                                                Margin="4,0,0,0">
+                                            <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource TextSecondaryBrush}" Width="11" Height="11" />
+                                        </Button>
+                                    </Grid>
                                     <Button Grid.Column="1" Classes="ray-btn ray-danger" Command="{Binding RequestResetStatsCommand}">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <Path Classes="icon" Data="{StaticResource Icon.Trash}" Stroke="{StaticResource DangerTextBrush}" Width="13" Height="13" />
@@ -698,10 +730,8 @@
 
                         <!-- Floating Select Mode Batch Action Bar -->
                         <Border Grid.Row="2"
-                                Classes="glass-card"
+                                Classes="glass-card batch-bar"
                                 IsVisible="{Binding ShowBatchSelectBar}"
-                                Background="{StaticResource SurfaceElevatedBrush}"
-                                BorderBrush="{DynamicResource AccentBorderBrush}"
                                 Padding="12,8"
                                 Margin="0,0,0,8">
                             <Grid ColumnDefinitions="*,Auto">
@@ -836,6 +866,13 @@
                                 </Border>
 
                                 <Border Classes="glass-card"
+                                        IsVisible="{Binding HasNoAchievementsLoaded}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        Padding="24,18">
+                                    <TextBlock Text="This game has no Steam achievements." FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" />
+                                </Border>
+
+                                <Border Classes="glass-card"
                                         IsVisible="{Binding IsLoadingGame}"
                                         HorizontalAlignment="Center" VerticalAlignment="Center"
                                         Padding="24,18">
@@ -891,6 +928,12 @@
                                     Padding="24,18">
                                 <TextBlock Text="No stats match your search query." FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" />
                             </Border>
+                            <Border Classes="glass-card"
+                                    IsVisible="{Binding HasNoStatsLoaded}"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    Padding="24,18">
+                                <TextBlock Text="This game has no Steam stats." FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" />
+                            </Border>
                         </Grid>
                     </Grid>
                 </Grid>
@@ -926,19 +969,29 @@
                                 </Grid>
 
                                 <WrapPanel Orientation="Horizontal">
-                                    <Button Classes="ray-btn" Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="0" Content="Off" Margin="0,0,6,6" Padding="10,5" />
-                                    <Button Classes="ray-btn" Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="30" Content="30m" Margin="0,0,6,6" Padding="10,5" />
-                                    <Button Classes="ray-btn" Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="60" Content="1h" Margin="0,0,6,6" Padding="10,5" />
-                                    <Button Classes="ray-btn" Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="120" Content="2h" Margin="0,0,6,6" Padding="10,5" />
-                                    <Button Classes="ray-btn" Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="240" Content="4h" Margin="0,0,8,6" Padding="10,5" />
-                                    <TextBox Classes="ray-input" Width="76" Text="{Binding CustomAutoStopMinutesText}" Watermark="Mins" Margin="0,0,6,6" />
+                                    <RadioButton Classes="chip-pill" GroupName="AutoStopPreset" Content="Off" Margin="0,0,6,6" Padding="10,5"
+                                                 IsChecked="{Binding SelectedDefaultAutoStopMinutes, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=0, Mode=OneWay}"
+                                                 Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="0" />
+                                    <RadioButton Classes="chip-pill" GroupName="AutoStopPreset" Content="30m" Margin="0,0,6,6" Padding="10,5"
+                                                 IsChecked="{Binding SelectedDefaultAutoStopMinutes, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=30, Mode=OneWay}"
+                                                 Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="30" />
+                                    <RadioButton Classes="chip-pill" GroupName="AutoStopPreset" Content="1h" Margin="0,0,6,6" Padding="10,5"
+                                                 IsChecked="{Binding SelectedDefaultAutoStopMinutes, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=60, Mode=OneWay}"
+                                                 Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="60" />
+                                    <RadioButton Classes="chip-pill" GroupName="AutoStopPreset" Content="2h" Margin="0,0,6,6" Padding="10,5"
+                                                 IsChecked="{Binding SelectedDefaultAutoStopMinutes, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=120, Mode=OneWay}"
+                                                 Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="120" />
+                                    <RadioButton Classes="chip-pill" GroupName="AutoStopPreset" Content="4h" Margin="0,0,8,6" Padding="10,5"
+                                                 IsChecked="{Binding SelectedDefaultAutoStopMinutes, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=240, Mode=OneWay}"
+                                                 Command="{Binding SetDefaultAutoStopMinutesCommand}" CommandParameter="240" />
+                                    <TextBox x:Name="IdlerCustomAutoStopBox" Classes="ray-input" Width="76" Text="{Binding CustomAutoStopMinutesText}" Watermark="Mins" Margin="0,0,6,6" KeyDown="OnInputSubmitKeyDown" />
                                     <Button Classes="ray-btn ray-accent-subtle" Command="{Binding ApplyCustomAutoStopCommand}" Content="Set" Margin="0,0,0,6" Padding="10,5" />
                                 </WrapPanel>
 
                                 <Border Height="1" Background="{StaticResource BorderSubtleBrush}" />
 
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <TextBox Grid.Column="0" Classes="ray-input" Text="{Binding IdlerManualAppIdText}" Watermark="Start idling any Steam AppID..." Margin="0,0,8,0" />
+                                    <TextBox x:Name="IdlerManualAppIdBox" Grid.Column="0" Classes="ray-input" Text="{Binding IdlerManualAppIdText}" Watermark="Start idling any Steam AppID..." Margin="0,0,8,0" KeyDown="OnInputSubmitKeyDown" />
                                     <Button Grid.Column="1" Classes="ray-btn ray-primary" Command="{Binding StartIdleByManualAppIdCommand}" Content="Start Idling" />
                                 </Grid>
                             </StackPanel>
@@ -948,7 +1001,7 @@
                         <Border Grid.Row="2" Classes="glass-card" Padding="14,10" Margin="0,0,0,10">
                             <StackPanel Spacing="8">
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <TextBox Grid.Column="0" Classes="ray-input" Text="{Binding NewPresetNameText}" Watermark="Preset name for selected/active games..." Margin="0,0,8,0" />
+                                    <TextBox x:Name="IdlerNewPresetBox" Grid.Column="0" Classes="ray-input" Text="{Binding NewPresetNameText}" Watermark="Preset name for selected/active games..." Margin="0,0,8,0" KeyDown="OnInputSubmitKeyDown" />
                                     <Button Grid.Column="1" Classes="ray-btn ray-accent-subtle" Command="{Binding SaveIdlerPresetCommand}" Content="Save Preset" />
                                 </Grid>
                                 <ItemsControl ItemsSource="{Binding SavedIdlerPresets}" IsVisible="{Binding HasSavedPresets}">
@@ -983,34 +1036,46 @@
                         </Border>
 
                         <!-- Running Worker Sessions -->
-                        <ListBox Grid.Row="3" Classes="plain-items" ItemsSource="{Binding ActiveIdlerSessions}">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate x:DataType="vm:IdlerSessionViewModel">
-                                    <Border Classes="glass-card" Margin="0,0,0,8" Padding="12,10">
-                                        <Grid ColumnDefinitions="76,*,Auto">
-                                            <Border Grid.Column="0" Height="36" CornerRadius="7" Background="{StaticResource ArtPlaceholderBrush}" ClipToBounds="True">
-                                                <Image Source="{Binding HeaderImagePath, Converter={StaticResource FilePathToBitmapConverter}}" Stretch="UniformToFill" />
-                                            </Border>
-                                            <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Spacing="2">
-                                                <TextBlock Text="{Binding GameName}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                                    <TextBlock Text="{Binding ElapsedText}" FontSize="12" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource SuccessTextBrush}" />
-                                                    <TextBlock Text="{Binding RemainingText}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <Grid Grid.Row="3">
+                            <ListBox Classes="plain-items" ItemsSource="{Binding ActiveIdlerSessions}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:IdlerSessionViewModel">
+                                        <Border Classes="glass-card" Margin="0,0,0,8" Padding="12,10">
+                                            <Grid ColumnDefinitions="76,*,Auto">
+                                                <Border Grid.Column="0" Height="36" CornerRadius="7" Background="{StaticResource ArtPlaceholderBrush}" ClipToBounds="True">
+                                                    <Image Source="{Binding HeaderImagePath, Converter={StaticResource FilePathToBitmapConverter}}" Stretch="UniformToFill" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Spacing="2">
+                                                    <TextBlock Text="{Binding GameName}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                                        <TextBlock Text="{Binding ElapsedText}" FontSize="12" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource SuccessTextBrush}" />
+                                                        <TextBlock Text="{Binding RemainingText}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                    </StackPanel>
                                                 </StackPanel>
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                <Button Classes="ray-btn ray-ghost" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="60" Content="1h" FontSize="11" Padding="6,4" />
-                                                <Button Classes="ray-btn ray-ghost" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="0" Content="∞" FontSize="11" Padding="6,4" />
-                                                <Button Classes="ray-btn ray-danger"
-                                                        Command="{Binding $parent[views:MainWindow].ViewModel.StopIdleGameCommand}"
-                                                        CommandParameter="{Binding AppId}"
-                                                        Content="Stop" FontSize="11.5" Padding="10,5" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                    <Button Classes="ray-btn ray-ghost" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="60" Content="1h" FontSize="11" Padding="6,4" />
+                                                    <Button Classes="ray-btn ray-ghost" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="0" Content="∞" FontSize="11" Padding="6,4" />
+                                                    <Button Classes="ray-btn ray-danger"
+                                                            Command="{Binding $parent[views:MainWindow].ViewModel.StopIdleGameCommand}"
+                                                            CommandParameter="{Binding AppId}"
+                                                            Content="Stop" FontSize="11.5" Padding="10,5" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <Border Classes="glass-card"
+                                    IsVisible="{Binding HasNoActiveIdlerSessions}"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    Padding="24,18" MaxWidth="360">
+                                <StackPanel Spacing="6" HorizontalAlignment="Center">
+                                    <TextBlock Text="No active idling sessions" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                    <TextBlock Text="Pick games on the right or enter any Steam AppID above to start isolated background sessions."
+                                               FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" TextAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
                     </Grid>
 
                     <!-- Right Column: Multi-Select Game Picker -->
@@ -1035,39 +1100,54 @@
                                              IsChecked="{Binding IdlerPickerFilter, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=All, Mode=TwoWay}" />
                             </StackPanel>
 
-                            <TextBox Grid.Row="2"
-                                     x:Name="IdlerPickerSearchBox"
-                                     Classes="ray-input"
-                                     Margin="0,0,0,10"
-                                     Text="{Binding IdlerPickerSearchQuery}"
-                                     Watermark="Filter games for multi-idling... (Ctrl+F)" />
+                            <Grid Grid.Row="2" Margin="0,0,0,10" ColumnDefinitions="*,Auto">
+                                <TextBox x:Name="IdlerPickerSearchBox"
+                                         Classes="ray-input"
+                                         Text="{Binding IdlerPickerSearchQuery}"
+                                         Watermark="{Binding IdlerPickerSearchWatermark}" />
+                                <Button Grid.Column="1"
+                                        Classes="ray-ghost"
+                                        IsVisible="{Binding IdlerPickerSearchQuery, Converter={StaticResource NullToFalseConverter}}"
+                                        Command="{Binding ClearIdlerPickerSearchCommand}"
+                                        Margin="4,0,0,0">
+                                    <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource TextSecondaryBrush}" Width="11" Height="11" />
+                                </Button>
+                            </Grid>
 
-                            <ListBox Grid.Row="3" Classes="plain-items" ItemsSource="{Binding FilteredIdlerPickerGames}">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:GameItemViewModel">
-                                        <Border Classes="game-card" Margin="0,0,0,6" Padding="10,7" PointerPressed="OnIdlerPickerRowPointerPressed">
-                                            <Grid ColumnDefinitions="Auto,68,*,Auto">
-                                                <CheckBox Grid.Column="0" Classes="ray-check"
-                                                          IsChecked="{Binding IsSelectedForIdle, Mode=OneWay}"
-                                                          Command="{Binding $parent[views:MainWindow].ViewModel.TogglePickerGameSelectionCommand}"
-                                                          CommandParameter="{Binding .}"
-                                                          Margin="0,0,10,0" VerticalAlignment="Center" />
-                                                <Border Grid.Column="1" Height="32" CornerRadius="6" Background="{StaticResource ArtPlaceholderBrush}" ClipToBounds="True">
-                                                    <Image Source="{Binding HeaderImagePath, Converter={StaticResource FilePathToBitmapConverter}}" Stretch="UniformToFill" />
-                                                </Border>
-                                                <StackPanel Grid.Column="2" Margin="10,0" VerticalAlignment="Center" Spacing="1">
-                                                    <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Text="{Binding PlaytimeText}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-                                                </StackPanel>
-                                                <Button Grid.Column="3" Classes="ray-btn"
-                                                        Command="{Binding $parent[views:MainWindow].ViewModel.ToggleIdleGameCommand}"
-                                                        CommandParameter="{Binding AppId}"
-                                                        Content="{Binding IdleToggleMenuHeader}" FontSize="11.5" Padding="9,5" />
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
+                            <Grid Grid.Row="3">
+                                <ListBox Classes="plain-items" ItemsSource="{Binding FilteredIdlerPickerGames}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:GameItemViewModel">
+                                            <Border Classes="game-card" Margin="0,0,0,6" Padding="10,7" PointerPressed="OnIdlerPickerRowPointerPressed">
+                                                <Grid ColumnDefinitions="Auto,68,*,Auto">
+                                                    <CheckBox Grid.Column="0" Classes="ray-check"
+                                                              IsChecked="{Binding IsSelectedForIdle, Mode=OneWay}"
+                                                              Command="{Binding $parent[views:MainWindow].ViewModel.TogglePickerGameSelectionCommand}"
+                                                              CommandParameter="{Binding .}"
+                                                              Margin="0,0,10,0" VerticalAlignment="Center" />
+                                                    <Border Grid.Column="1" Height="32" CornerRadius="6" Background="{StaticResource ArtPlaceholderBrush}" ClipToBounds="True">
+                                                        <Image Source="{Binding HeaderImagePath, Converter={StaticResource FilePathToBitmapConverter}}" Stretch="UniformToFill" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="2" Margin="10,0" VerticalAlignment="Center" Spacing="1">
+                                                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding PlaytimeText}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                                                    </StackPanel>
+                                                    <Button Grid.Column="3" Classes="ray-btn"
+                                                            Command="{Binding $parent[views:MainWindow].ViewModel.ToggleIdleGameCommand}"
+                                                            CommandParameter="{Binding AppId}"
+                                                            Content="{Binding IdleToggleMenuHeader}" FontSize="11.5" Padding="9,5" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <Border Classes="glass-card"
+                                        IsVisible="{Binding HasFilteredIdlerPickerEmpty}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        Padding="24,18">
+                                    <TextBlock Text="No games match your filter or search." FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" />
+                                </Border>
+                            </Grid>
                         </Grid>
                     </Border>
                 </Grid>
@@ -1111,10 +1191,8 @@
                     IsVisible="{Binding IsSettingsDrawerOpen}"
                     PointerPressed="OnBackdropPointerPressed">
                 <Border Width="390"
+                        Classes="drawer-panel"
                         HorizontalAlignment="Right"
-                        Background="{StaticResource ModalSurfaceBrush}"
-                        BorderBrush="{StaticResource BorderStrongBrush}"
-                        BorderThickness="1,0,0,0"
                         Padding="22">
                     <Grid RowDefinitions="Auto,*">
                         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,18">
@@ -1233,9 +1311,8 @@
                     IsVisible="{Binding IsDripModalOpen}"
                     PointerPressed="OnBackdropPointerPressed">
                 <Border Width="470"
-                        Background="{StaticResource ModalSurfaceBrush}"
-                        BorderBrush="{StaticResource BorderStrongBrush}"
-                        BorderThickness="1" CornerRadius="14" Padding="22"
+                        Classes="modal-panel"
+                        Padding="22"
                         HorizontalAlignment="Center" VerticalAlignment="Center">
                     <StackPanel Spacing="14">
                         <Grid ColumnDefinitions="*,Auto">
@@ -1309,9 +1386,9 @@
                     IsVisible="{Binding IsResetConfirmationOpen}"
                     PointerPressed="OnBackdropPointerPressed">
                 <Border Width="430"
-                        Background="{StaticResource ModalSurfaceBrush}"
+                        Classes="modal-panel"
                         BorderBrush="{StaticResource DangerBorderBrush}"
-                        BorderThickness="1" CornerRadius="14" Padding="22"
+                        Padding="22"
                         HorizontalAlignment="Center" VerticalAlignment="Center">
                     <StackPanel Spacing="14">
                         <TextBlock Text="Confirm Game Reset" FontSize="16.5" FontWeight="Bold" Foreground="{StaticResource DangerTextBrush}" />
@@ -1338,19 +1415,21 @@
                     IsVisible="{Binding IsUpdateModalOpen}"
                     PointerPressed="OnBackdropPointerPressed">
                 <Border Width="500"
-                        Background="{StaticResource ModalSurfaceBrush}"
-                        BorderBrush="{StaticResource BorderStrongBrush}"
-                        BorderThickness="1" CornerRadius="14" Padding="22"
+                        Classes="modal-panel"
+                        Padding="22"
                         HorizontalAlignment="Center" VerticalAlignment="Center">
                     <StackPanel Spacing="14">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto,Auto">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                                 <TextBlock Text="Update Available" FontSize="17" FontWeight="Bold" />
                                 <Border Background="{DynamicResource AccentSubtleBrush}" BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1" CornerRadius="999" Padding="8,2">
                                     <TextBlock Text="{Binding AvailableUpdate.LatestTag}" FontSize="11.5" FontFamily="{StaticResource MonoFont}" Foreground="{DynamicResource AccentTextBrush}" />
                                 </Border>
                             </StackPanel>
-                            <TextBlock Grid.Column="1" Text="{Binding UpdateAssetSizeText}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding UpdateAssetSizeText}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <Button Grid.Column="2" Classes="ray-btn ray-ghost" Command="{Binding CloseUpdateModalCommand}" Padding="6">
+                                <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource TextSecondaryBrush}" Width="12" Height="12" />
+                            </Button>
                         </Grid>
 
                         <Border Background="{StaticResource InputSurfaceBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="12" MaxHeight="200">
@@ -1365,7 +1444,7 @@
 
                         <TextBlock Text="{Binding UpdateStatusText}"
                                    IsVisible="{Binding UpdateStatusText, Converter={StaticResource NullToFalseConverter}}"
-                                   FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                                   FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
 
                         <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                             <Button Grid.Column="0" Classes="ray-btn ray-ghost" Command="{Binding SkipAvailableUpdateCommand}" Content="Skip Version" />
@@ -1388,10 +1467,7 @@
                         Margin="0,78,0,0"
                         VerticalAlignment="Top"
                         HorizontalAlignment="Center"
-                        Background="{StaticResource ModalSurfaceBrush}"
-                        BorderBrush="{StaticResource BorderStrongBrush}"
-                        BorderThickness="1" CornerRadius="14"
-                        BoxShadow="0 22 54 0 #90000000"
+                        Classes="modal-panel"
                         Padding="12">
                     <StackPanel Spacing="10">
                         <TextBox x:Name="QuickSwitcherInput"
@@ -1402,10 +1478,13 @@
                                  Watermark="Type game name or Steam AppID..."
                                  KeyDown="OnQuickSwitcherInputKeyDown" />
 
-                        <ListBox Classes="ray-listbox"
+                        <ListBox x:Name="QuickSwitcherList"
+                                 Classes="ray-listbox"
                                  MaxHeight="340"
                                  ItemsSource="{Binding QuickSwitcherResults}"
-                                 SelectedIndex="{Binding SelectedQuickSwitcherIndex, Mode=TwoWay}">
+                                 SelectedIndex="{Binding SelectedQuickSwitcherIndex, Mode=TwoWay}"
+                                 KeyDown="OnQuickSwitcherInputKeyDown"
+                                 DoubleTapped="OnQuickSwitcherListDoubleTapped">
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="vm:QuickSwitcherItem">
                                     <Grid ColumnDefinitions="*,Auto,Auto" Margin="2">
@@ -1427,7 +1506,7 @@
                         </ListBox>
 
                         <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="4,8,4,2">
-                            <TextBlock Text="Enter: Open Manager   •   Ctrl+Enter: Toggle Idle   •   Esc: Close"
+                            <TextBlock Text="{Binding QuickSwitcherFooterHint}"
                                        FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" />
                         </Border>
                     </StackPanel>

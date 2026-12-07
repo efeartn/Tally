@@ -40,8 +40,8 @@ public sealed class SteamLibraryScanner
         // 2. Parse appmanifest_*.acf in every library root (installed games)
         foreach (string libraryRoot in libraryRoots)
         {
-            string steamAppsDir = Path.Combine(libraryRoot, "steamapps");
-            if (!Directory.Exists(steamAppsDir))
+            string? steamAppsDir = ResolveSteamAppsDirectory(libraryRoot);
+            if (steamAppsDir is null)
             {
                 continue;
             }
@@ -191,7 +191,7 @@ public sealed class SteamLibraryScanner
 
     public static IReadOnlyList<string> DiscoverLibraryRoots(string steamInstallPath)
     {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
         var roots = new List<string>();
 
         void AddRoot(string? candidate)
@@ -217,7 +217,10 @@ public sealed class SteamLibraryScanner
 
         AddRoot(steamInstallPath);
 
-        string libraryFoldersPath = Path.Combine(steamInstallPath, "steamapps", "libraryfolders.vdf");
+        string? steamAppsDir = ResolveSteamAppsDirectory(steamInstallPath);
+        string libraryFoldersPath = steamAppsDir is not null
+            ? Path.Combine(steamAppsDir, "libraryfolders.vdf")
+            : Path.Combine(steamInstallPath, "steamapps", "libraryfolders.vdf");
         if (!File.Exists(libraryFoldersPath))
         {
             return roots;
@@ -251,6 +254,23 @@ public sealed class SteamLibraryScanner
         }
 
         return roots;
+    }
+
+    internal static string? ResolveSteamAppsDirectory(string libraryRoot)
+    {
+        string lower = Path.Combine(libraryRoot, "steamapps");
+        if (Directory.Exists(lower))
+        {
+            return lower;
+        }
+
+        string camel = Path.Combine(libraryRoot, "SteamApps");
+        if (Directory.Exists(camel))
+        {
+            return camel;
+        }
+
+        return null;
     }
 
     private static void TryMergeManifest(string manifestPath, string steamAppsDir, Dictionary<uint, MutableGame> games)
@@ -370,7 +390,7 @@ public sealed class SteamLibraryScanner
         return latestConfig is not null ? [latestConfig] : [];
     }
 
-    internal static IReadOnlyList<uint> ResolveLoginUsersAccountIds(string steamInstallPath)
+    public static IReadOnlyList<uint> ResolveLoginUsersAccountIds(string steamInstallPath)
     {
         const ulong SteamId64Base = 76561197960265728UL;
         string loginUsersPath = Path.Combine(steamInstallPath, "config", "loginusers.vdf");

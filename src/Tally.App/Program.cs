@@ -19,7 +19,19 @@ public static class Program
             string.Equals(args[0], "--worker", StringComparison.OrdinalIgnoreCase) &&
             uint.TryParse(args[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint appId))
         {
-            return SteamWorkerHost.RunAsync(appId).GetAwaiter().GetResult();
+            int? parentPid = null;
+            for (int i = 2; i < args.Length - 1; i++)
+            {
+                if (string.Equals(args[i], "--parent-pid", StringComparison.OrdinalIgnoreCase) &&
+                    int.TryParse(args[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedPid) &&
+                    parsedPid > 0)
+                {
+                    parentPid = parsedPid;
+                    break;
+                }
+            }
+
+            return SteamWorkerHost.RunAsync(appId, parentPid).GetAwaiter().GetResult();
         }
 
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);

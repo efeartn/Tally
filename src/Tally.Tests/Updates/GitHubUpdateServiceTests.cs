@@ -30,41 +30,75 @@ public sealed class GitHubUpdateServiceTests : IDisposable
     }
 
     [Fact]
-    public void DetectInstallKind_DistinguishesSetupMarkerFromPortable()
+    public void DetectInstallKind_DistinguishesSetupPortableAppImageAndMacBundle()
     {
         string portableDir = Path.Combine(_rootDir, "portable");
         string setupDir = Path.Combine(_rootDir, "setup");
+        string macBundleDir = Path.Combine(_rootDir, "Tally.app", "Contents", "MacOS");
         Directory.CreateDirectory(portableDir);
         Directory.CreateDirectory(setupDir);
+        Directory.CreateDirectory(macBundleDir);
         File.WriteAllText(Path.Combine(setupDir, ".installed"), "setup");
 
-        Assert.Equal(TallyInstallKind.Portable, GitHubUpdateService.DetectInstallKind(portableDir));
-        Assert.Equal(TallyInstallKind.Setup, GitHubUpdateService.DetectInstallKind(setupDir));
+        var winX64 = new UpdatePlatform("win", "x64");
+        var linuxX64 = new UpdatePlatform("linux", "x64");
+        var osxArm64 = new UpdatePlatform("osx", "arm64");
+
+        Assert.Equal(TallyInstallKind.Portable, GitHubUpdateService.DetectInstallKind(portableDir, _ => null, winX64));
+        Assert.Equal(TallyInstallKind.Setup, GitHubUpdateService.DetectInstallKind(setupDir, _ => null, winX64));
+        Assert.Equal(TallyInstallKind.AppImage, GitHubUpdateService.DetectInstallKind(portableDir, k => k == "APPIMAGE" ? "/tmp/Tally.AppImage" : null, linuxX64));
+        Assert.Equal(TallyInstallKind.Portable, GitHubUpdateService.DetectInstallKind(portableDir, _ => null, linuxX64));
+        Assert.Equal(TallyInstallKind.MacAppBundle, GitHubUpdateService.DetectInstallKind(macBundleDir, _ => null, osxArm64));
     }
 
     [Fact]
-    public async Task CheckForUpdateAsync_SelectsMatchingSetupAndPortableAssets()
+    public async Task CheckForUpdateAsync_SelectsMatchingCrossPlatformAssets()
     {
         const string releaseJson = """
             {
-              "tag_name": "v0.3.0",
-              "html_url": "https://github.com/efeartn/Tally/releases/tag/v0.3.0",
-              "body": "## Changes\n- Fast library",
+              "tag_name": "v0.5.0",
+              "html_url": "https://github.com/efeartn/Tally/releases/tag/v0.5.0",
+              "body": "## Changes\n- Cross-platform Windows, macOS & Linux",
               "assets": [
                 {
                   "name": "Tally-Setup-win-x64.exe",
                   "browser_download_url": "https://example.test/Tally-Setup-win-x64.exe",
-                  "size": 52000000
+                  "size": 32000000
                 },
                 {
                   "name": "Tally-Portable-win-x64.exe",
                   "browser_download_url": "https://example.test/Tally-Portable-win-x64.exe",
-                  "size": 68000000
+                  "size": 90000000
+                },
+                {
+                  "name": "Tally-macOS-arm64.dmg",
+                  "browser_download_url": "https://example.test/Tally-macOS-arm64.dmg",
+                  "size": 85000000
+                },
+                {
+                  "name": "Tally-macOS-x64.dmg",
+                  "browser_download_url": "https://example.test/Tally-macOS-x64.dmg",
+                  "size": 88000000
+                },
+                {
+                  "name": "Tally-Linux-x64.AppImage",
+                  "browser_download_url": "https://example.test/Tally-Linux-x64.AppImage",
+                  "size": 92000000
+                },
+                {
+                  "name": "Tally-Linux-x64.tar.gz",
+                  "browser_download_url": "https://example.test/Tally-Linux-x64.tar.gz",
+                  "size": 45000000
+                },
+                {
+                  "name": "Tally-Linux-arm64.tar.gz",
+                  "browser_download_url": "https://example.test/Tally-Linux-arm64.tar.gz",
+                  "size": 44000000
                 },
                 {
                   "name": "SHA256SUMS.txt",
                   "browser_download_url": "https://example.test/SHA256SUMS.txt",
-                  "size": 200
+                  "size": 400
                 }
               ]
             }
@@ -75,27 +109,52 @@ public sealed class GitHubUpdateServiceTests : IDisposable
             Content = new StringContent(releaseJson, Encoding.UTF8, "application/json"),
         });
 
-        using var setupSvc = new GitHubUpdateService(TallyInstallKind.Setup, "https://example.test/latest", _rootDir, handler);
-        var setupRes = await setupSvc.CheckForUpdateAsync("v0.2.0");
+        var winX64 = new UpdatePlatform("win", "x64");
+        using var setupSvc = new GitHubUpdateService(TallyInstallKind.Setup, "https://example.test/latest", _rootDir, handler, winX64);
+        var setupRes = await setupSvc.CheckForUpdateAsync("v0.4.0");
         Assert.True(setupRes.IsUpdateAvailable);
         Assert.Equal("Tally-Setup-win-x64.exe", setupRes.Update!.AssetName);
         Assert.Equal(TallyInstallKind.Setup, setupRes.Update.InstallKind);
 
-        using var portableSvc = new GitHubUpdateService(TallyInstallKind.Portable, "https://example.test/latest", _rootDir, handler);
-        var portableRes = await portableSvc.CheckForUpdateAsync("v0.2.0");
+        using var portableSvc = new GitHubUpdateService(TallyInstallKind.Portable, "https://example.test/latest", _rootDir, handler, winX64);
+        var portableRes = await portableSvc.CheckForUpdateAsync("v0.4.0");
         Assert.True(portableRes.IsUpdateAvailable);
         Assert.Equal("Tally-Portable-win-x64.exe", portableRes.Update!.AssetName);
-        Assert.Equal(TallyInstallKind.Portable, portableRes.Update.InstallKind);
+
+        using var macArmSvc = new GitHubUpdateService(TallyInstallKind.MacAppBundle, "https://example.test/latest", _rootDir, handler, new UpdatePlatform("osx", "arm64"));
+        var macArmRes = await macArmSvc.CheckForUpdateAsync("v0.4.0");
+        Assert.True(macArmRes.IsUpdateAvailable);
+        Assert.Equal("Tally-macOS-arm64.dmg", macArmRes.Update!.AssetName);
+
+        using var macX64Svc = new GitHubUpdateService(TallyInstallKind.MacAppBundle, "https://example.test/latest", _rootDir, handler, new UpdatePlatform("osx", "x64"));
+        var macX64Res = await macX64Svc.CheckForUpdateAsync("v0.4.0");
+        Assert.True(macX64Res.IsUpdateAvailable);
+        Assert.Equal("Tally-macOS-x64.dmg", macX64Res.Update!.AssetName);
+
+        using var linuxAppImageSvc = new GitHubUpdateService(TallyInstallKind.AppImage, "https://example.test/latest", _rootDir, handler, new UpdatePlatform("linux", "x64"));
+        var linuxAppImageRes = await linuxAppImageSvc.CheckForUpdateAsync("v0.4.0");
+        Assert.True(linuxAppImageRes.IsUpdateAvailable);
+        Assert.Equal("Tally-Linux-x64.AppImage", linuxAppImageRes.Update!.AssetName);
+
+        using var linuxTarSvc = new GitHubUpdateService(TallyInstallKind.Portable, "https://example.test/latest", _rootDir, handler, new UpdatePlatform("linux", "x64"));
+        var linuxTarRes = await linuxTarSvc.CheckForUpdateAsync("v0.4.0");
+        Assert.True(linuxTarRes.IsUpdateAvailable);
+        Assert.Equal("Tally-Linux-x64.tar.gz", linuxTarRes.Update!.AssetName);
+
+        using var linuxArmSvc = new GitHubUpdateService(TallyInstallKind.Portable, "https://example.test/latest", _rootDir, handler, new UpdatePlatform("linux", "arm64"));
+        var linuxArmRes = await linuxArmSvc.CheckForUpdateAsync("v0.4.0");
+        Assert.True(linuxArmRes.IsUpdateAvailable);
+        Assert.Equal("Tally-Linux-arm64.tar.gz", linuxArmRes.Update!.AssetName);
 
         // Skipped version is suppressed unless ignoreSkipped = true
-        var skippedRes = await portableSvc.CheckForUpdateAsync("v0.2.0", skippedTag: "v0.3.0", ignoreSkipped: false);
+        var skippedRes = await portableSvc.CheckForUpdateAsync("v0.4.0", skippedTag: "v0.5.0", ignoreSkipped: false);
         Assert.False(skippedRes.IsUpdateAvailable);
 
-        var forcedRes = await portableSvc.CheckForUpdateAsync("v0.2.0", skippedTag: "v0.3.0", ignoreSkipped: true);
+        var forcedRes = await portableSvc.CheckForUpdateAsync("v0.4.0", skippedTag: "v0.5.0", ignoreSkipped: true);
         Assert.True(forcedRes.IsUpdateAvailable);
 
         // Up-to-date version returns no update
-        var upToDate = await portableSvc.CheckForUpdateAsync("v0.3.0");
+        var upToDate = await portableSvc.CheckForUpdateAsync("v0.5.0");
         Assert.False(upToDate.IsUpdateAvailable);
     }
 

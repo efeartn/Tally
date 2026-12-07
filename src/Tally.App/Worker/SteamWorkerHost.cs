@@ -1,8 +1,11 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
-using Tally.App.Platform.Windows;
+using Tally.App.Platform;
+using Tally.App.Platform.Steam;
+using Tally.App.Platform.Unix;
 using Tally.Core.Abstractions;
 using Tally.Core.Models;
 using Tally.Core.Protocol;
@@ -18,15 +21,17 @@ public static class SteamWorkerHost
 {
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
-    public static async Task<int> RunAsync(uint appId, CancellationToken ct = default)
+    public static async Task<int> RunAsync(uint appId, int? parentPid = null, CancellationToken ct = default)
     {
-        // WinExe processes have no attached Win32 console handle; avoid setting Console.InputEncoding/OutputEncoding
-        // and read/write standard pipe streams directly in UTF-8 without BOM.
+        // GUI-subsystem executables may have no attached console handle; read/write standard pipes directly in UTF-8 without BOM.
         using var stdin = new StreamReader(Console.OpenStandardInput(), Utf8NoBom, detectEncodingFromByteOrderMarks: true);
         using var stdout = new StreamWriter(Console.OpenStandardOutput(), Utf8NoBom) { AutoFlush = true };
 
-        var locator = new WindowsSteamLocator();
-        using var bridge = new WindowsSteamClientBridge(locator);
+        using var workerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        StartParentWatchdog(parentPid, workerCts);
+
+        var locator = PlatformServiceFactory.CreateSteamLocator();
+        using var bridge = PlatformServiceFactory.CreateSteamClientBridge(locator);
 
         try
         {
@@ -53,9 +58,9 @@ public static class SteamWorkerHost
 
         try
         {
-            while (!ct.IsCancellationRequested)
+            while (!workerCts.IsCancellationRequested)
             {
-                string? line = await stdin.ReadLineAsync(ct).ConfigureAwait(false);
+                string? line = await stdin.ReadLineAsync(workerCts.Token).ConfigureAwait(false);
                 if (line is null)
                 {
                     // Stdin EOF means parent process exited or crashed; exit cleanly to clear Steam In-Game status.
@@ -83,7 +88,7 @@ public static class SteamWorkerHost
                     continue;
                 }
 
-                bool shouldExit = await HandleRequestAsync(stdout, request, appId, installPath, bridge, ct).ConfigureAwait(false);
+                bool shouldExit = await HandleRequestAsync(stdout, request, appId, installPath, bridge, workerCts.Token).ConfigureAwait(false);
                 if (shouldExit)
                 {
                     break;
@@ -94,8 +99,83 @@ public static class SteamWorkerHost
         {
             // Normal cancellation
         }
+        finally
+        {
+            workerCts.Cancel();
+        }
 
         return 0;
+    }
+
+    private static void StartParentWatchdog(int? parentPid, CancellationTokenSource workerCts)
+    {
+        if (parentPid is not > 0)
+        {
+            return;
+        }
+
+        int expectedParentPid = parentPid.Value;
+        var thread = new Thread(() =>
+        {
+            while (!workerCts.IsCancellationRequested)
+            {
+                Thread.Sleep(1500);
+                if (workerCts.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                bool parentDead = false;
+                if (!OperatingSystem.IsWindows())
+                {
+                    int actualParentPid = UnixNativeMethods.GetParentProcessId();
+                    if (actualParentPid > 0 && actualParentPid != expectedParentPid)
+                    {
+                        parentDead = true;
+                    }
+                }
+
+                if (!parentDead)
+                {
+                    try
+                    {
+                        using var parentProc = Process.GetProcessById(expectedParentPid);
+                        if (parentProc.HasExited)
+                        {
+                            parentDead = true;
+                        }
+                    }
+                    catch (ArgumentException)
+                    {
+                        parentDead = true;
+                    }
+                    catch
+                    {
+                        // Transient query error; retry next tick.
+                    }
+                }
+
+                if (parentDead)
+                {
+                    try
+                    {
+                        workerCts.Cancel();
+                    }
+                    catch
+                    {
+                        // Ignore if already disposed.
+                    }
+
+                    Thread.Sleep(750);
+                    Environment.Exit(0);
+                }
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "ParentWatchdog",
+        };
+        thread.Start();
     }
 
     private static async Task<bool> HandleRequestAsync(
@@ -372,7 +452,7 @@ public static class SteamWorkerHost
 
     /// <summary>
     /// Short-lived zero-AppID helper mode (--resolve-apps) that resolves real Steam names, types, ownership,
-    /// and CDN artwork hashes via steamclient64.dll without setting Steam In-Game status or keeping Valve DLLs in UI RAM.
+    /// and CDN artwork hashes via native Steam client library without setting Steam In-Game status or keeping Valve libraries in UI RAM.
     /// </summary>
     public static async Task<int> RunResolveAppsAsync(CancellationToken ct = default)
     {
@@ -400,8 +480,8 @@ public static class SteamWorkerHost
             return 0;
         }
 
-        var locator = new WindowsSteamLocator();
-        using var bridge = new WindowsSteamClientBridge(locator);
+        var locator = PlatformServiceFactory.CreateSteamLocator();
+        using var bridge = PlatformServiceFactory.CreateSteamClientBridge(locator);
 
         try
         {
@@ -462,7 +542,7 @@ public static class SteamWorkerHost
     }
 
     private static SteamAppMetadata ReadMetadata(
-        WindowsSteamClientBridge bridge,
+        NativeSteamClientBridge bridge,
         uint appId,
         bool owned,
         string? name,

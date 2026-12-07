@@ -16,8 +16,12 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Build & Test (windows-latest)
-    runs-on: windows-latest
+    name: Build & Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
 
     steps:
       - name: Checkout repository

@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Tally.App.Platform.Windows;
+namespace Tally.App.Platform.Steam;
 
 /// <summary>
 /// Allocates an unmanaged UTF-8 null-terminated string buffer and guarantees freeing via Dispose.

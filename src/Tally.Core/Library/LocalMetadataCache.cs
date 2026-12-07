@@ -1,10 +1,11 @@
 using System.Text.Json;
 using Tally.Core.Models;
+using Tally.Core.Settings;
 
 namespace Tally.Core.Library;
 
 /// <summary>
-/// Persists resolved Steam app names, types, and artwork paths under %LocalAppData%\Tally\cache\app_metadata.json
+/// Persists resolved Steam app names, types, and artwork paths under the user Tally cache directory
 /// so startup renders real game names immediately (even while Steam is offline).
 /// </summary>
 public sealed class LocalMetadataCache
@@ -17,11 +18,7 @@ public sealed class LocalMetadataCache
     public LocalMetadataCache(string? cacheFilePath = null)
     {
         CacheFilePath = string.IsNullOrWhiteSpace(cacheFilePath)
-            ? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Tally",
-                "cache",
-                "app_metadata.json")
+            ? Path.Combine(AppDataPaths.GetTallyDataDirectory(), "cache", "app_metadata.json")
             : cacheFilePath;
     }
 

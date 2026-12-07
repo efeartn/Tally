@@ -13,6 +13,34 @@ internal static class NativeMethods
     public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     public const int DWMWA_USE_IMMERSIVE_DARK_MODE_LEGACY = 19;
 
+    public const uint KEY_READ = 0x20019;
+    public const uint REG_SZ = 1;
+    public const uint REG_EXPAND_SZ = 2;
+    public const uint REG_DWORD = 4;
+
+    public static readonly IntPtr HKEY_CURRENT_USER = new(unchecked((int)0x80000001));
+    public static readonly IntPtr HKEY_LOCAL_MACHINE = new(unchecked((int)0x80000002));
+
+    [DllImport("advapi32.dll", EntryPoint = "RegOpenKeyExW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    public static extern int RegOpenKeyEx(
+        IntPtr hKey,
+        string? lpSubKey,
+        uint ulOptions,
+        uint samDesired,
+        out IntPtr phkResult);
+
+    [DllImport("advapi32.dll", EntryPoint = "RegQueryValueExW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    public static extern int RegQueryValueEx(
+        IntPtr hKey,
+        string? lpValueName,
+        IntPtr lpReserved,
+        out uint lpType,
+        byte[]? lpData,
+        ref uint lpcbData);
+
+    [DllImport("advapi32.dll", EntryPoint = "RegCloseKey", ExactSpelling = true)]
+    public static extern int RegCloseKey(IntPtr hKey);
+
     [DllImport("kernel32.dll", EntryPoint = "SetDllDirectoryW", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetDllDirectory(string? lpPathName);

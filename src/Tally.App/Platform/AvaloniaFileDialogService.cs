@@ -1,11 +1,12 @@
+using System.IO;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using Tally.App.ViewModels;
 
-namespace Tally.App.Platform.Windows;
+namespace Tally.App.Platform;
 
 /// <summary>
-/// Avalonia StorageProvider-backed file open/save dialog helper for JSON backup export and restore.
+/// Cross-platform Avalonia StorageProvider-backed file open/save dialog helper for JSON backup export and restore.
 /// </summary>
 public sealed class AvaloniaFileDialogService : IFileDialogService
 {

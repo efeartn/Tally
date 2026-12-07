@@ -86,7 +86,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Action<string>? applyAccentCallback = null,
         Action<bool>? applyLowRamCallback = null,
         Action? clearImageMemoryCacheCallback = null,
-        int searchDebounceMs = 120)
+        int searchDebounceMs = 120,
+        bool? isMacOsOverride = null)
     {
         _steamLocator = steamLocator ?? throw new ArgumentNullException(nameof(steamLocator));
         _libraryScanner = libraryScanner ?? throw new ArgumentNullException(nameof(libraryScanner));
@@ -106,6 +107,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _applyLowRamCallback = applyLowRamCallback;
         _clearImageMemoryCacheCallback = clearImageMemoryCacheCallback;
         _searchDebounceMs = Math.Max(0, searchDebounceMs);
+        IsMacOsPlatform = isMacOsOverride ?? OperatingSystem.IsMacOS();
 
         _settings = _settingsStore.Load();
         _useGridView = _settings.UseGridView;
@@ -147,9 +149,30 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         UpdateFavoriteHiddenCounts();
 
         AppVersionText = ResolveAppVersionText();
-        InstallModeBadge = _updateService?.CurrentInstallKind == TallyInstallKind.Setup ? "Setup" : "Portable";
+        string platformDisplay = _updateService is GitHubUpdateService ghUpdate
+            ? ghUpdate.TargetPlatform.DisplayName
+            : UpdatePlatform.Current.DisplayName;
+        string modeLabel = _updateService?.CurrentInstallKind switch
+        {
+            TallyInstallKind.Setup => "Setup",
+            TallyInstallKind.AppImage => "AppImage",
+            TallyInstallKind.MacAppBundle => "App Bundle",
+            _ => "Portable",
+        };
+        InstallModeBadge = $"{modeLabel} · {platformDisplay}";
         _idlerCoordinator.SessionsChanged += OnIdlerSessionsChanged;
     }
+
+    public bool IsMacOsPlatform { get; }
+    public bool ShowCustomWindowControls => !IsMacOsPlatform;
+    public string QuickSwitcherShortcutBadge => IsMacOsPlatform ? "⌘ K" : "Ctrl K";
+    public string LibrarySearchWatermark => IsMacOsPlatform ? "Search library... (⌘F)" : "Search library... (Ctrl+F)";
+    public string AchievementSearchWatermark => IsMacOsPlatform ? "Search achievements... (⌘F)" : "Search achievements... (Ctrl+F)";
+    public string StatsSearchWatermark => IsMacOsPlatform ? "Search stats by display name or API ID... (⌘F)" : "Search stats by display name or API ID... (Ctrl+F)";
+    public string IdlerPickerSearchWatermark => IsMacOsPlatform ? "Filter games for multi-idling... (⌘F)" : "Filter games for multi-idling... (Ctrl+F)";
+    public string QuickSwitcherFooterHint => IsMacOsPlatform
+        ? "Enter: Open Manager   •   ⌘+Enter: Toggle Idle   •   Esc: Close"
+        : "Enter: Open Manager   •   Ctrl+Enter: Toggle Idle   •   Esc: Close";
 
     public string AppVersionText { get; }
     public string InstallModeBadge { get; }
@@ -246,6 +269,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(HasSelectedGame))]
     [NotifyPropertyChangedFor(nameof(SelectedGameAppIdText))]
     [NotifyPropertyChangedFor(nameof(ShowBatchSelectBar))]
+    [NotifyPropertyChangedFor(nameof(HasNoAchievementsLoaded))]
+    [NotifyPropertyChangedFor(nameof(HasNoStatsLoaded))]
     [NotifyCanExecuteChangedFor(nameof(CommitChangesCommand))]
     [NotifyCanExecuteChangedFor(nameof(RequestResetStatsCommand))]
     [NotifyCanExecuteChangedFor(nameof(UnlockAllCommand))]
@@ -262,10 +287,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string? _selectedGameHeaderPath;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedGameIdlerButtonText))]
     private bool _isSelectedGameIdling;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowBatchSelectBar))]
+    [NotifyPropertyChangedFor(nameof(HasNoAchievementsLoaded))]
+    [NotifyPropertyChangedFor(nameof(HasNoStatsLoaded))]
     [NotifyCanExecuteChangedFor(nameof(UnlockAllCommand))]
     [NotifyCanExecuteChangedFor(nameof(LockAllCommand))]
     [NotifyCanExecuteChangedFor(nameof(CommitChangesCommand))]
@@ -325,10 +353,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasAnyAchievements))]
+    [NotifyPropertyChangedFor(nameof(HasNoAchievementsLoaded))]
     private int _totalAchievementCount;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasAnyStats))]
+    [NotifyPropertyChangedFor(nameof(HasNoStatsLoaded))]
     private int _totalStatCount;
 
     [ObservableProperty]
@@ -368,6 +398,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(IdlerCapacityText))]
     [NotifyPropertyChangedFor(nameof(RemainingIdlerSlots))]
     [NotifyPropertyChangedFor(nameof(HasActiveIdlerSessions))]
+    [NotifyPropertyChangedFor(nameof(HasNoActiveIdlerSessions))]
     [NotifyCanExecuteChangedFor(nameof(StartSelectedIdlerGamesCommand))]
     private int _activeIdlerCount;
 
@@ -526,7 +557,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string? _globalNoticeText;
 
     public bool HasSelectedGame => SelectedGameAppId > 0;
+    public string SelectedGameIdlerButtonText => IsSelectedGameIdling ? "Stop Idling" : "Start Idling";
     public bool HasActiveIdlerSessions => ActiveIdlerCount > 0;
+    public bool HasNoActiveIdlerSessions => ActiveIdlerCount == 0;
+    public bool HasNoAchievementsLoaded => HasSelectedGame && !IsLoadingGame && TotalAchievementCount == 0;
+    public bool HasNoStatsLoaded => HasSelectedGame && !IsLoadingGame && TotalStatCount == 0;
     public int RemainingIdlerSlots => Math.Max(0, IdlerCoordinator.MaxConcurrentSessions - ActiveIdlerCount);
     public bool HasSelectedPickerGames => SelectedPickerCount > 0;
     public string StartSelectedButtonText => SelectedPickerCount > 0 ? $"Start Selected ({SelectedPickerCount})" : "Start Selected";
@@ -559,9 +594,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ? string.Create(CultureInfo.InvariantCulture, $"{u.AssetSizeBytes / (1024.0 * 1024.0):0.0} MB")
         : string.Empty;
 
-    public string UpdateActionLabel => AvailableUpdate?.InstallKind == TallyInstallKind.Setup
-        ? "Download & Install Update"
-        : "Download & Restart";
+    public string UpdateActionLabel => AvailableUpdate is null
+        ? "Download Update"
+        : AvailableUpdate.AssetName.EndsWith(".dmg", StringComparison.OrdinalIgnoreCase)
+            ? "Download & Open DMG"
+            : AvailableUpdate.InstallKind switch
+            {
+                TallyInstallKind.Setup => "Download & Install Update",
+                TallyInstallKind.MacAppBundle => "Download & Open DMG",
+                TallyInstallKind.AppImage => "Download & Restart",
+                _ when AvailableUpdate.AssetName.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) => "Download & Apply Update",
+                _ => "Download & Restart",
+            };
 
     public string? CommitBlockedReason =>
         !IsSteamConnected ? "Steam client is offline — start Steam to commit changes." :
@@ -797,6 +841,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     {
                         AvailableUpdate = null;
                         GlobalNoticeText = result.Message;
+                        UpdateStatusText = result.Message;
                     }
                 }
             });
@@ -809,7 +854,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             if (isManual && !_disposed)
             {
-                _dispatchToUi(() => GlobalNoticeText = $"Update check failed: {ex.Message}");
+                _dispatchToUi(() =>
+                {
+                    GlobalNoticeText = $"Update check failed: {ex.Message}";
+                    UpdateStatusText = $"Update check failed: {ex.Message}";
+                });
             }
         }
         finally
@@ -866,11 +915,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         try
         {
-            Process.Start(new ProcessStartInfo
+            if (OperatingSystem.IsWindows())
             {
-                FileName = url,
-                UseShellExecute = true,
-            });
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = url,
+                    UseShellExecute = true,
+                });
+            }
+            else
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = OperatingSystem.IsMacOS() ? "open" : "xdg-open",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                psi.ArgumentList.Add(url);
+                Process.Start(psi);
+            }
         }
         catch (Exception ex)
         {
@@ -919,14 +982,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             string verifiedPath = await _updateService.DownloadAndVerifyUpdateAsync(update, progress, _updateCts.Token);
             downloadFinished = true;
             UpdateDownloadProgress = 100;
-            UpdateStatusText = update.InstallKind == TallyInstallKind.Setup
-                ? "Verified! Launching Setup installer..."
-                : "Verified! Applying portable update and restarting...";
+            UpdateStatusText = update.AssetName.EndsWith(".dmg", StringComparison.OrdinalIgnoreCase)
+                ? "Verified! Opening disk image..."
+                : update.InstallKind == TallyInstallKind.Setup
+                    ? "Verified! Launching Setup installer..."
+                    : "Verified! Applying update and restarting...";
 
             bool launched = _updateApplier.LaunchUpdateAndPrepareExit(verifiedPath, update.InstallKind);
             if (!launched)
             {
-                UpdateStatusText = "Downloaded & verified, but could not launch automatic updater in this environment. Use 'Open on GitHub' instead.";
+                UpdateStatusText = "Downloaded & verified, but could not launch automatic updater in this environment. Use 'Release Notes' or open the downloaded file manually.";
                 return;
             }
 
@@ -3431,7 +3496,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         var ver = asm.GetName().Version;
-        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.4.0";
+        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.5.0";
     }
 
     public void Dispose()

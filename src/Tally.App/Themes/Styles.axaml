@@ -13,6 +13,27 @@
         <Setter Property="Background" Value="{StaticResource WindowSolidBrush}" />
     </Style>
 
+    <Style Selector="Window.no-transparency">
+        <Setter Property="Background" Value="{StaticResource WindowSolidBrush}" />
+    </Style>
+
+    <Style Selector="Border.window-frame">
+        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
+    <Style Selector="Window.maximized Border.window-frame">
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
+    <Style Selector="StackPanel.header-brand-host">
+        <Setter Property="Margin" Value="0,0,18,0" />
+    </Style>
+
+    <Style Selector="Window.mac-os StackPanel.header-brand-host">
+        <Setter Property="Margin" Value="70,0,18,0" />
+    </Style>
+
     <Style Selector="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
@@ -50,6 +71,31 @@
         <Setter Property="StrokeThickness" Value="1.75" />
         <Setter Property="StrokeLineCap" Value="Round" />
         <Setter Property="StrokeJoin" Value="Round" />
+    </Style>
+
+    <Style Selector="Path.star-icon">
+        <Setter Property="Fill" Value="Transparent" />
+        <Setter Property="Stroke" Value="{StaticResource TextSecondaryBrush}" />
+    </Style>
+
+    <Style Selector="Path.star-icon.favorite">
+        <Setter Property="Fill" Value="{StaticResource WarningTextBrush}" />
+        <Setter Property="Stroke" Value="{StaticResource WarningTextBrush}" />
+    </Style>
+
+    <Style Selector="Button.status-pill">
+        <Setter Property="Background" Value="#12FFFFFF" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="Padding" Value="8,3" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Button.status-pill:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="#20FFFFFF" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
     </Style>
 
     <!-- Glass Cards & Interactive Surfaces -->
@@ -186,6 +232,18 @@
     <Style Selector="Button.ray-success:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="{StaticResource SuccessBrush}" />
         <Setter Property="Foreground" Value="#FFFFFFFF" />
+    </Style>
+
+    <Style Selector="Button.ray-btn.ray-success-active">
+        <Setter Property="Background" Value="{StaticResource SuccessSubtleBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource SuccessTextBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource SuccessBorderBrush}" />
+    </Style>
+
+    <Style Selector="Button.ray-btn.ray-success-active:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource SuccessBrush}" />
+        <Setter Property="Foreground" Value="#FFFFFFFF" />
+        <Setter Property="BorderBrush" Value="{StaticResource SuccessBorderBrush}" />
     </Style>
 
     <Style Selector="Button.ray-danger">

@@ -26,7 +26,7 @@ public sealed record AppSettings(
     IReadOnlyList<IdlerPreset>? IdlerPresets = null);
 
 /// <summary>
-/// Lightweight local JSON settings persisted under %LocalAppData%\Tally\settings.json.
+/// Lightweight local JSON settings persisted under the per-user Tally data directory.
 /// </summary>
 public sealed class AppSettingsStore
 {
@@ -38,10 +38,7 @@ public sealed class AppSettingsStore
     public AppSettingsStore(string? settingsFilePath = null)
     {
         SettingsFilePath = string.IsNullOrWhiteSpace(settingsFilePath)
-            ? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Tally",
-                "settings.json")
+            ? Path.Combine(AppDataPaths.GetTallyDataDirectory(), "settings.json")
             : settingsFilePath;
     }
 

@@ -1,19 +1,26 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using Tally.App.Platform.Windows;
 using Tally.Core.Abstractions;
 using Tally.Core.Models;
 using Tally.Core.Protocol;
 
-namespace Tally.App.Platform.Windows;
+namespace Tally.App.Platform;
 
 /// <summary>
 /// Resolves official Steam app names, types, ownership, and CDN artwork hashes by spawning a short-lived
-/// `Tally.exe --resolve-apps` helper inside a Windows Job Object so steamclient64.dll never lingers in UI RAM.
+/// `Tally --resolve-apps` helper so native Valve Steam libraries never linger in UI RAM.
 /// </summary>
-public sealed class WindowsSteamMetadataResolver : ISteamMetadataResolver
+public sealed class ProcessSteamMetadataResolver : ISteamMetadataResolver
 {
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+    private readonly ISteamLocator? _steamLocator;
+
+    public ProcessSteamMetadataResolver(ISteamLocator? steamLocator = null)
+    {
+        _steamLocator = steamLocator;
+    }
 
     public async Task<IReadOnlyDictionary<uint, SteamAppMetadata>> ResolveMetadataAsync(
         IReadOnlyCollection<uint> appIds,
@@ -24,30 +31,20 @@ public sealed class WindowsSteamMetadataResolver : ISteamMetadataResolver
             return new Dictionary<uint, SteamAppMetadata>();
         }
 
-        string? exePath = Environment.ProcessPath;
-        if (string.IsNullOrWhiteSpace(exePath))
+        string? clientLibPath = _steamLocator?.LocateInstallation()?.ClientDllPath;
+        using var job = OperatingSystem.IsWindows() ? new WindowsJobObject() : null;
+        var psi = new ProcessStartInfo
         {
-            return new Dictionary<uint, SteamAppMetadata>();
-        }
-
-        using var job = new WindowsJobObject();
-        using var process = new Process
-        {
-            StartInfo = new ProcessStartInfo
-            {
-                FileName = exePath,
-                Arguments = "--resolve-apps",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardInputEncoding = Utf8NoBom,
-                StandardOutputEncoding = Utf8NoBom,
-                StandardErrorEncoding = Utf8NoBom,
-            },
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardInputEncoding = Utf8NoBom,
+            StandardOutputEncoding = Utf8NoBom,
+            StandardErrorEncoding = Utf8NoBom,
         };
+        ChildProcessHelper.ConfigureSelfSpawn(psi, clientLibPath, "--resolve-apps");
 
+        using var process = new Process { StartInfo = psi };
         process.ErrorDataReceived += (_, _) => { };
 
         if (!process.Start())
@@ -57,14 +54,17 @@ public sealed class WindowsSteamMetadataResolver : ISteamMetadataResolver
 
         process.BeginErrorReadLine();
 
-        try
+        if (job is not null)
         {
-            job.AssignProcess(process);
-        }
-        catch
-        {
-            TryKill(process);
-            return new Dictionary<uint, SteamAppMetadata>();
+            try
+            {
+                job.AssignProcess(process);
+            }
+            catch
+            {
+                TryKill(process);
+                return new Dictionary<uint, SteamAppMetadata>();
+            }
         }
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);

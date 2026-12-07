@@ -2,6 +2,7 @@ using System.Text;
 using Tally.Core.Library;
 using Tally.Core.Models;
 using Tally.Core.Vdf;
+using Tally.Tests.Platform;
 using Xunit;
 
 namespace Tally.Tests.Library;
@@ -70,7 +71,7 @@ public sealed class SteamLibraryScannerTests : IDisposable
         Assert.Equal(180, portal2.PlaytimeMinutes);
     }
 
-    [Fact]
+    [WindowsOnlyFact]
     public void DiscoverLibraryRoots_PreservesDriveRootTrailingSlash()
     {
         string primarySteam = Path.Combine(_rootDir, "SteamDriveTest");
@@ -81,6 +82,24 @@ public sealed class SteamLibraryScannerTests : IDisposable
 
         var roots = SteamLibraryScanner.DiscoverLibraryRoots(primarySteam);
         Assert.Contains(@"D:\", roots);
+    }
+
+    [Fact]
+    public void Scan_SupportsCamelCaseSteamAppsDirectoryForLegacyMacLinuxLayouts()
+    {
+        string primarySteam = Path.Combine(_rootDir, "LegacyMacSteam");
+        Directory.CreateDirectory(Path.Combine(primarySteam, "SteamApps"));
+        File.WriteAllText(
+            Path.Combine(primarySteam, "SteamApps", "appmanifest_620.acf"),
+            "\"AppState\"\n{\n\t\"appid\"\t\"620\"\n\t\"name\"\t\"Portal 2\"\n\t\"installdir\"\t\"Portal 2\"\n}");
+
+        var scanner = new SteamLibraryScanner();
+        var games = scanner.Scan(new SteamInstallation(primarySteam, null, null, 0));
+
+        var portal2 = Assert.Single(games);
+        Assert.Equal(620u, portal2.AppId);
+        Assert.Equal("Portal 2", portal2.Name);
+        Assert.True(portal2.IsInstalled);
     }
 
     [Fact]

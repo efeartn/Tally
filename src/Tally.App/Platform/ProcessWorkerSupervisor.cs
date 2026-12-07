@@ -1,30 +1,34 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Tally.App.Platform.Windows;
 using Tally.Core.Abstractions;
 using Tally.Core.Models;
 using Tally.Core.Protocol;
 using Tally.Core.Services;
 
-namespace Tally.App.Platform.Windows;
+namespace Tally.App.Platform;
 
 /// <summary>
-/// Spawns isolated Tally.exe --worker &lt;appId&gt; processes inside a Windows Job Object
-/// with KILL_ON_JOB_CLOSE so no ghost In-Game sessions ever outlive the parent app.
+/// Spawns isolated Tally --worker &lt;appId&gt; child processes.
+/// Uses a Windows Job Object (KILL_ON_JOB_CLOSE) on Windows and parent-PID + stdin-EOF watchdogs on macOS/Linux
+/// so ghost "In-Game" sessions never outlive the parent app.
 /// </summary>
-public sealed class WindowsWorkerSupervisor : IWorkerSupervisor
+public sealed class ProcessWorkerSupervisor : IWorkerSupervisor
 {
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
-    private readonly WindowsJobObject _jobObject = new();
+    private readonly ISteamLocator? _steamLocator;
+    private readonly WindowsJobObject? _jobObject = OperatingSystem.IsWindows() ? new WindowsJobObject() : null;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly Dictionary<uint, WorkerEntry> _workers = new();
     private readonly HashSet<int> _workerPids = new();
     private readonly ITimeProvider _timeProvider;
     private bool _disposed;
 
-    public WindowsWorkerSupervisor(ITimeProvider? timeProvider = null)
+    public ProcessWorkerSupervisor(ISteamLocator? steamLocator = null, ITimeProvider? timeProvider = null)
     {
+        _steamLocator = steamLocator;
         _timeProvider = timeProvider ?? SystemTimeProvider.Instance;
     }
 
@@ -90,15 +94,9 @@ public sealed class WindowsWorkerSupervisor : IWorkerSupervisor
                 }
             }
 
-            string exePath = Environment.ProcessPath
-                ?? throw new InvalidOperationException("Cannot determine current executable path for worker spawn.");
-
+            string? clientLibPath = _steamLocator?.LocateInstallation()?.ClientDllPath;
             var psi = new ProcessStartInfo
             {
-                FileName = exePath,
-                Arguments = $"--worker {appId.ToString(CultureInfo.InvariantCulture)}",
-                UseShellExecute = false,
-                CreateNoWindow = true,
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -106,6 +104,13 @@ public sealed class WindowsWorkerSupervisor : IWorkerSupervisor
                 StandardOutputEncoding = Utf8NoBom,
                 StandardErrorEncoding = Utf8NoBom,
             };
+            ChildProcessHelper.ConfigureSelfSpawn(
+                psi,
+                clientLibPath,
+                "--worker",
+                appId.ToString(CultureInfo.InvariantCulture),
+                "--parent-pid",
+                Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
 
             var process = new Process
             {
@@ -137,15 +142,18 @@ public sealed class WindowsWorkerSupervisor : IWorkerSupervisor
             // Drain stderr asynchronously so the finite OS pipe buffer can never deadlock the worker.
             process.BeginErrorReadLine();
 
-            try
+            if (_jobObject is not null)
             {
-                _jobObject.AssignProcess(process);
-            }
-            catch
-            {
-                TryKillProcess(process);
-                process.Dispose();
-                throw;
+                try
+                {
+                    _jobObject.AssignProcess(process);
+                }
+                catch
+                {
+                    TryKillProcess(process);
+                    process.Dispose();
+                    throw;
+                }
             }
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -280,7 +288,32 @@ public sealed class WindowsWorkerSupervisor : IWorkerSupervisor
     {
         try
         {
-            _jobObject.Dispose();
+            List<WorkerEntry> snapshot;
+            lock (_workers)
+            {
+                snapshot = _workers.Values.ToList();
+                foreach (var entry in snapshot)
+                {
+                    entry.IntentionallyStopping = true;
+                }
+                _workers.Clear();
+                _workerPids.Clear();
+            }
+
+            foreach (var entry in snapshot)
+            {
+                TryKillProcess(entry.Process);
+                entry.DisposeProcessOnly();
+            }
+        }
+        catch
+        {
+            // Best-effort instant worker termination on unhandled crash.
+        }
+
+        try
+        {
+            _jobObject?.Dispose();
         }
         catch
         {
@@ -390,7 +423,6 @@ public sealed class WindowsWorkerSupervisor : IWorkerSupervisor
                         return response;
                     }
 
-                    // If the worker emitted an explicit parse error without an ID, surface it; otherwise desynced.
                     if (string.IsNullOrEmpty(response.Id) && !response.Ok)
                     {
                         throw new InvalidOperationException(response.Error ?? "Worker reported malformed RPC request.");
@@ -571,7 +603,7 @@ public sealed class WindowsWorkerSupervisor : IWorkerSupervisor
         }
         finally
         {
-            _jobObject.Dispose();
+            _jobObject?.Dispose();
             _lifecycleGate.Dispose();
         }
     }

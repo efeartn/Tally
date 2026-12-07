@@ -1,13 +1,14 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO;
-using Microsoft.Win32;
+using System.Text;
 using Tally.Core.Abstractions;
 using Tally.Core.Models;
 
 namespace Tally.App.Platform.Windows;
 
 /// <summary>
-/// Locates Steam on Windows via HKCU/HKLM Registry keys and inspects ActiveProcess for running status.
+/// Locates Steam on Windows via Win32 Registry APIs (advapi32) and inspects ActiveProcess for running status.
 /// </summary>
 public sealed class WindowsSteamLocator : ISteamLocator
 {
@@ -17,14 +18,17 @@ public sealed class WindowsSteamLocator : ISteamLocator
 
     public SteamInstallation? LocateInstallation()
     {
-        using var hkcuSteam = Registry.CurrentUser.OpenSubKey(SteamSubKey);
-        string? installPath = NormalizePath(hkcuSteam?.GetValue("SteamPath") as string);
-        string? steamExe = NormalizePath(hkcuSteam?.GetValue("SteamExe") as string);
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        string? installPath = NormalizePath(ReadRegistryString(NativeMethods.HKEY_CURRENT_USER, SteamSubKey, "SteamPath"));
+        string? steamExe = NormalizePath(ReadRegistryString(NativeMethods.HKEY_CURRENT_USER, SteamSubKey, "SteamExe"));
 
         if (string.IsNullOrWhiteSpace(installPath))
         {
-            using var hklmSteam = Registry.LocalMachine.OpenSubKey(Wow64SteamSubKey);
-            installPath = NormalizePath(hklmSteam?.GetValue("InstallPath") as string);
+            installPath = NormalizePath(ReadRegistryString(NativeMethods.HKEY_LOCAL_MACHINE, Wow64SteamSubKey, "InstallPath"));
         }
 
         if (string.IsNullOrWhiteSpace(installPath) || !Directory.Exists(installPath))
@@ -32,9 +36,8 @@ public sealed class WindowsSteamLocator : ISteamLocator
             return null;
         }
 
-        using var activeKey = Registry.CurrentUser.OpenSubKey(ActiveProcessSubKey);
         string dllValueName = Environment.Is64BitProcess ? "SteamClientDll64" : "SteamClientDll";
-        string? clientDll = NormalizePath(activeKey?.GetValue(dllValueName) as string);
+        string? clientDll = NormalizePath(ReadRegistryString(NativeMethods.HKEY_CURRENT_USER, ActiveProcessSubKey, dllValueName));
 
         if (string.IsNullOrWhiteSpace(clientDll) || !File.Exists(clientDll))
         {
@@ -49,17 +52,20 @@ public sealed class WindowsSteamLocator : ISteamLocator
             steamExe = File.Exists(candidateExe) ? candidateExe : null;
         }
 
-        uint activeUserId = ReadUInt32Value(activeKey, "ActiveUser");
+        uint activeUserId = ReadRegistryUInt32(NativeMethods.HKEY_CURRENT_USER, ActiveProcessSubKey, "ActiveUser");
         return new SteamInstallation(installPath, clientDll, steamExe, activeUserId);
     }
 
     public SteamClientStatus GetClientStatus()
     {
-        var install = LocateInstallation();
-        using var activeKey = Registry.CurrentUser.OpenSubKey(ActiveProcessSubKey);
+        if (!OperatingSystem.IsWindows())
+        {
+            return new SteamClientStatus(false, false, null, 0, null);
+        }
 
-        int rawPid = ReadInt32Value(activeKey, "pid");
-        uint activeUserId = ReadUInt32Value(activeKey, "ActiveUser");
+        var install = LocateInstallation();
+        int rawPid = ReadRegistryInt32(NativeMethods.HKEY_CURRENT_USER, ActiveProcessSubKey, "pid");
+        uint activeUserId = ReadRegistryUInt32(NativeMethods.HKEY_CURRENT_USER, ActiveProcessSubKey, "ActiveUser");
         bool isRunning = false;
         int? livePid = null;
 
@@ -108,6 +114,115 @@ public sealed class WindowsSteamLocator : ISteamLocator
             InstallPath: install?.InstallPath);
     }
 
+    private static string? ReadRegistryString(IntPtr rootHive, string subKey, string valueName)
+    {
+        if (!TryReadRegistryValue(rootHive, subKey, valueName, out uint type, out byte[] data))
+        {
+            return null;
+        }
+
+        if (type is NativeMethods.REG_SZ or NativeMethods.REG_EXPAND_SZ)
+        {
+            string value = Encoding.Unicode.GetString(data).TrimEnd('\0');
+            if (type == NativeMethods.REG_EXPAND_SZ)
+            {
+                value = Environment.ExpandEnvironmentVariables(value);
+            }
+            return value;
+        }
+
+        return null;
+    }
+
+    private static int ReadRegistryInt32(IntPtr rootHive, string subKey, string valueName)
+    {
+        if (!TryReadRegistryValue(rootHive, subKey, valueName, out uint type, out byte[] data))
+        {
+            return 0;
+        }
+
+        if (type == NativeMethods.REG_DWORD && data.Length >= 4)
+        {
+            return BinaryPrimitives.ReadInt32LittleEndian(data);
+        }
+
+        if (type is NativeMethods.REG_SZ or NativeMethods.REG_EXPAND_SZ)
+        {
+            string raw = Encoding.Unicode.GetString(data).TrimEnd('\0');
+            if (int.TryParse(raw, out int parsed))
+            {
+                return parsed;
+            }
+        }
+
+        return 0;
+    }
+
+    private static uint ReadRegistryUInt32(IntPtr rootHive, string subKey, string valueName)
+    {
+        if (!TryReadRegistryValue(rootHive, subKey, valueName, out uint type, out byte[] data))
+        {
+            return 0;
+        }
+
+        if (type == NativeMethods.REG_DWORD && data.Length >= 4)
+        {
+            return BinaryPrimitives.ReadUInt32LittleEndian(data);
+        }
+
+        if (type is NativeMethods.REG_SZ or NativeMethods.REG_EXPAND_SZ)
+        {
+            string raw = Encoding.Unicode.GetString(data).TrimEnd('\0');
+            if (uint.TryParse(raw, out uint parsed))
+            {
+                return parsed;
+            }
+        }
+
+        return 0;
+    }
+
+    private static bool TryReadRegistryValue(
+        IntPtr rootHive,
+        string subKey,
+        string valueName,
+        out uint type,
+        out byte[] data)
+    {
+        type = 0;
+        data = [];
+
+        if (NativeMethods.RegOpenKeyEx(rootHive, subKey, 0, NativeMethods.KEY_READ, out IntPtr hKey) != 0 ||
+            hKey == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        try
+        {
+            uint size = 0;
+            int querySizeStatus = NativeMethods.RegQueryValueEx(hKey, valueName, IntPtr.Zero, out type, null, ref size);
+            if (querySizeStatus != 0 || size == 0 || size > 65536)
+            {
+                return false;
+            }
+
+            byte[] buffer = new byte[size];
+            int queryDataStatus = NativeMethods.RegQueryValueEx(hKey, valueName, IntPtr.Zero, out type, buffer, ref size);
+            if (queryDataStatus != 0 || size == 0)
+            {
+                return false;
+            }
+
+            data = size == buffer.Length ? buffer : buffer.AsSpan(0, (int)size).ToArray();
+            return true;
+        }
+        finally
+        {
+            _ = NativeMethods.RegCloseKey(hKey);
+        }
+    }
+
     private static string? NormalizePath(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
@@ -115,31 +230,5 @@ public sealed class WindowsSteamLocator : ISteamLocator
             return null;
         }
         return raw.Trim().Replace('/', Path.DirectorySeparatorChar);
-    }
-
-    private static int ReadInt32Value(RegistryKey? key, string valueName)
-    {
-        object? val = key?.GetValue(valueName);
-        return val switch
-        {
-            int i => i,
-            uint u => unchecked((int)u),
-            long l => unchecked((int)l),
-            string s when int.TryParse(s, out int parsed) => parsed,
-            _ => 0,
-        };
-    }
-
-    private static uint ReadUInt32Value(RegistryKey? key, string valueName)
-    {
-        object? val = key?.GetValue(valueName);
-        return val switch
-        {
-            int i => unchecked((uint)i),
-            uint u => u,
-            long l => unchecked((uint)l),
-            string s when uint.TryParse(s, out uint parsed) => parsed,
-            _ => 0,
-        };
     }
 }

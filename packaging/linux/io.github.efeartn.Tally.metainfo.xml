@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.efeartn.Tally</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Tally</name>
+  <summary>Pure-local Steam Achievement Manager &amp; Multi-Game Idler</summary>
+  <description>
+    <p>
+      Tally is a fast, lightweight, pure-local Steam achievement manager, numeric stat editor,
+      JSON backup tool, and multi-game idler built with .NET 8 and Avalonia UI 11.
+    </p>
+  </description>
+  <launchable type="desktop-id">tally.desktop</launchable>
+  <url type="homepage">https://github.com/efeartn/Tally</url>
+  <url type="bugtracker">https://github.com/efeartn/Tally/issues</url>
+  <url type="vcs-browser">https://github.com/efeartn/Tally</url>
+  <provides>
+    <binary>Tally</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+</component>

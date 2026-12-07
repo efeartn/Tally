@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Tally.App.Platform.Windows;
+namespace Tally.App.Platform.Steam;
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct NativeClassHeader
@@ -9,7 +9,7 @@ internal struct NativeClassHeader
 }
 
 /// <summary>
-/// Vtable layout for SteamClient018 inside steamclient64.dll / steamclient.dll.
+/// Vtable layout for SteamClient018 inside steamclient64.dll / steamclient.so / steamclient.dylib.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct ISteamClient018Vtable
@@ -57,15 +57,17 @@ internal struct ISteamClient018Vtable
 }
 
 /// <summary>
-/// Vtable layout for STEAMUSERSTATS_INTERFACE_VERSION013 (MSVC reversed overload order verified).
+/// Vtable layout for STEAMUSERSTATS_INTERFACE_VERSION013.
+/// Note: Windows MSVC reverses overloaded virtual declaration order (float before int32),
+/// whereas Linux/macOS GCC/Clang Itanium ABI preserves header declaration order (int32 before float).
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct ISteamUserStats013Vtable
 {
-    public IntPtr GetStatFloat;
-    public IntPtr GetStatInteger;
-    public IntPtr SetStatFloat;
-    public IntPtr SetStatInteger;
+    public IntPtr StatSlot0; // MSVC: GetStat(float*) | Itanium: GetStat(int32*)
+    public IntPtr StatSlot1; // MSVC: GetStat(int32*) | Itanium: GetStat(float*)
+    public IntPtr StatSlot2; // MSVC: SetStat(float)  | Itanium: SetStat(int32)
+    public IntPtr StatSlot3; // MSVC: SetStat(int32)  | Itanium: SetStat(float)
     public IntPtr UpdateAvgRateStat;
     public IntPtr GetAchievement;
     public IntPtr SetAchievement;
@@ -78,8 +80,8 @@ internal struct ISteamUserStats013Vtable
     public IntPtr GetNumAchievements;
     public IntPtr GetAchievementName;
     public IntPtr RequestUserStats;
-    public IntPtr GetUserStatFloat;
-    public IntPtr GetUserStatInt;
+    public IntPtr GetUserStatSlot0;
+    public IntPtr GetUserStatSlot1;
     public IntPtr GetUserAchievement;
     public IntPtr GetUserAchievementAndUnlockTime;
     public IntPtr ResetAllStats;
@@ -106,6 +108,11 @@ internal struct ISteamUserStats013Vtable
     public IntPtr GetGlobalStatHistoryInteger;
     public IntPtr GetAchievementProgressLimitsFloat;
     public IntPtr GetAchievementProgressLimitsInteger;
+
+    public IntPtr GetStatFloatPtr(bool useMsvcAbi) => useMsvcAbi ? StatSlot0 : StatSlot1;
+    public IntPtr GetStatIntPtr(bool useMsvcAbi) => useMsvcAbi ? StatSlot1 : StatSlot0;
+    public IntPtr SetStatFloatPtr(bool useMsvcAbi) => useMsvcAbi ? StatSlot2 : StatSlot3;
+    public IntPtr SetStatIntPtr(bool useMsvcAbi) => useMsvcAbi ? StatSlot3 : StatSlot2;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -206,7 +213,11 @@ internal static class SteamCallbackIds
         return true;
     }
 
-    public static bool TryReadUserStatsReceived(IntPtr paramPtr, int paramSize, out UserStatsReceivedData data)
+    public static bool TryReadUserStatsReceived(
+        IntPtr paramPtr,
+        int paramSize,
+        out UserStatsReceivedData data,
+        bool? packLargeOverride = null)
     {
         if (paramPtr == IntPtr.Zero || paramSize < 12)
         {
@@ -214,13 +225,18 @@ internal static class SteamCallbackIds
             return false;
         }
 
+        bool packLarge = packLargeOverride ?? OperatingSystem.IsWindows();
         ulong gameId = (ulong)Marshal.ReadInt64(paramPtr, 0);
         int result = Marshal.ReadInt32(paramPtr, 8);
-        ulong steamId = paramSize >= 24
-            ? (ulong)Marshal.ReadInt64(paramPtr, 16)
-            : paramSize >= 20
+        ulong steamId = packLarge
+            ? (paramSize >= 24
+                ? (ulong)Marshal.ReadInt64(paramPtr, 16)
+                : paramSize >= 20
+                    ? (ulong)Marshal.ReadInt64(paramPtr, 12)
+                    : 0UL)
+            : (paramSize >= 20
                 ? (ulong)Marshal.ReadInt64(paramPtr, 12)
-                : 0UL;
+                : 0UL);
         data = new UserStatsReceivedData(gameId, result, steamId);
         return true;
     }
