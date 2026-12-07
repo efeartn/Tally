@@ -36,6 +36,12 @@ public static class AchievementBackupService
 {
     public const int CurrentSchemaVersion = 1;
 
+    private static readonly HashSet<char> CrossPlatformInvalidFileNameChars =
+    [
+        .. Path.GetInvalidFileNameChars(),
+        '<', '>', ':', '"', '/', '\\', '|', '?', '*',
+    ];
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
@@ -226,7 +232,6 @@ public static class AchievementBackupService
             return $"Tally_{appId}_{dateStamp}.json";
         }
 
-        HashSet<char> invalid = [.. Path.GetInvalidFileNameChars()];
         var sb = new StringBuilder(Math.Min(48, gameName.Length));
         bool prevUnderscore = false;
 
@@ -237,7 +242,7 @@ public static class AchievementBackupService
                 break;
             }
 
-            if (char.IsWhiteSpace(ch) || invalid.Contains(ch))
+            if (char.IsWhiteSpace(ch) || char.IsControl(ch) || CrossPlatformInvalidFileNameChars.Contains(ch))
             {
                 if (!prevUnderscore && sb.Length > 0)
                 {
