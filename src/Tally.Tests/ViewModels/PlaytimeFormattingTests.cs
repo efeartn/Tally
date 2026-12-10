@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Tally.App.Themes;
@@ -49,7 +50,7 @@ public sealed class PlaytimeFormattingTests
         Assert.Contains("not cached locally", vm.PlaytimeTooltip, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void ThemeAccentManager_NormalizesAndAppliesImmutableBrushesToResourceDictionary()
     {
         Assert.Equal("Indigo", ThemeAccentManager.NormalizePreset("unknown-theme"));

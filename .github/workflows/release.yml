@@ -164,19 +164,27 @@ jobs:
             rm -rf "${DMG_ROOT}"
             mkdir -p "${APP_DIR}/Contents/MacOS" "${APP_DIR}/Contents/Resources"
             cp "${STAGE}/Tally" "${APP_DIR}/Contents/MacOS/Tally"
+            rm -rf "${STAGE}"
             chmod +x "${APP_DIR}/Contents/MacOS/Tally"
             cp dist/Tally.icns "${APP_DIR}/Contents/Resources/Tally.icns"
             sed "s/{{VERSION}}/${VERSION}/g" packaging/macos/Info.plist.template > "${APP_DIR}/Contents/Info.plist"
 
             codesign --force --deep --sign - "${APP_DIR}"
-            ln -s /Applications "${DMG_ROOT}/Applications"
 
-            hdiutil create \
-              -volname "Tally" \
-              -srcfolder "${DMG_ROOT}" \
-              -ov \
-              -format UDZO \
-              "dist/Tally-macOS-${ARCH}.dmg"
+            SIZE_MB=$(( $(du -sm "${DMG_ROOT}" | awk '{print $1}') + 64 ))
+            TEMP_DMG="dist/temp-${ARCH}.dmg"
+            MOUNT_DIR="/tmp/tally-dmg-${ARCH}"
+            rm -rf "${TEMP_DMG}" "dist/Tally-macOS-${ARCH}.dmg" "${MOUNT_DIR}"
+            mkdir -p "${MOUNT_DIR}"
+
+            hdiutil create -megabytes "${SIZE_MB}" -fs HFS+ -volname "Tally" "${TEMP_DMG}"
+            hdiutil attach -nobrowse -noverify -noautoopen -mountpoint "${MOUNT_DIR}" "${TEMP_DMG}"
+            ditto "${APP_DIR}" "${MOUNT_DIR}/Tally.app"
+            ln -s /Applications "${MOUNT_DIR}/Applications"
+            sync
+            hdiutil detach "${MOUNT_DIR}" || (sleep 2 && hdiutil detach -force "${MOUNT_DIR}")
+            hdiutil convert "${TEMP_DMG}" -format UDZO -imagekey zlib-level=9 -o "dist/Tally-macOS-${ARCH}.dmg"
+            rm -rf "${DMG_ROOT}" "${TEMP_DMG}" "${MOUNT_DIR}"
           done
 
       - name: Upload macOS artifacts
