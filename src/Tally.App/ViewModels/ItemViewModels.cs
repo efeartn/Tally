@@ -471,4 +471,7 @@ public sealed record QuickSwitcherItem(
     string Title,
     string Subtitle,
     bool IsManualEntry,
-    bool IsIdling);
+    bool IsIdling)
+{
+    public string IdleButtonText => IsIdling ? "Stop" : "Idle";
+}

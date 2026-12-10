@@ -309,6 +309,7 @@ public sealed partial class MainWindow : Window
         if (e.Key == Key.Down && vm.QuickSwitcherResults.Count > 0)
         {
             vm.SelectedQuickSwitcherIndex = Math.Min(vm.QuickSwitcherResults.Count - 1, vm.SelectedQuickSwitcherIndex + 1);
+            QuickSwitcherList?.ScrollIntoView(vm.QuickSwitcherResults[vm.SelectedQuickSwitcherIndex]);
             e.Handled = true;
             return;
         }
@@ -316,6 +317,7 @@ public sealed partial class MainWindow : Window
         if (e.Key == Key.Up && vm.QuickSwitcherResults.Count > 0)
         {
             vm.SelectedQuickSwitcherIndex = Math.Max(0, vm.SelectedQuickSwitcherIndex - 1);
+            QuickSwitcherList?.ScrollIntoView(vm.QuickSwitcherResults[vm.SelectedQuickSwitcherIndex]);
             e.Handled = true;
             return;
         }
@@ -381,6 +383,12 @@ public sealed partial class MainWindow : Window
         else if (sender == IdlerNewPresetBox)
         {
             vm.SaveIdlerPresetCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if ((sender == DripMinDelayBox || sender == DripMaxDelayBox) &&
+                 vm.StartDripUnlockCommand.CanExecute(null))
+        {
+            vm.StartDripUnlockCommand.Execute(null);
             e.Handled = true;
         }
     }

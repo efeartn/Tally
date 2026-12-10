@@ -27,7 +27,7 @@
                  ROW 0: UNIFIED 52PX RAYCAST & APPLE OBSIDIAN HEADER
                  ========================================================= -->
             <Border Grid.Row="0"
-                    Background="{StaticResource WindowChromeBrush}"
+                    Classes="chrome-bar"
                     BorderBrush="{StaticResource BorderSubtleBrush}"
                     BorderThickness="0,0,0,1"
                     Padding="14,0,10,0"
@@ -36,23 +36,14 @@
 
                     <!-- Brand + Live Steam Indicator -->
                     <StackPanel Grid.Column="0" Classes="header-brand-host" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <Border Width="28" Height="28" CornerRadius="8"
-                                Background="{DynamicResource AccentSubtleBrush}"
-                                BorderBrush="{DynamicResource AccentBorderBrush}"
-                                BorderThickness="1">
-                            <Path Data="{StaticResource Icon.TallyLogo}"
-                                  Width="14" Height="14"
-                                  Stretch="Uniform"
-                                  Stroke="{DynamicResource AccentTextBrush}"
-                                  StrokeThickness="2"
-                                  StrokeLineCap="Round"
-                                  HorizontalAlignment="Center"
-                                  VerticalAlignment="Center" />
-                        </Border>
+                        <Image Source="avares://Tally/Assets/tally-64.png"
+                               Width="28" Height="28"
+                               RenderOptions.BitmapInterpolationMode="HighQuality"
+                               VerticalAlignment="Center" />
                         <TextBlock Text="Tally" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <Button Classes="status-pill"
                                 Command="{Binding RefreshSteamAndLibraryCommand}"
-                                ToolTip.Tip="Click to refresh Steam status &amp; library (F5)">
+                                ToolTip.Tip="{Binding RefreshShortcutTooltip}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Ellipse Width="7" Height="7" VerticalAlignment="Center"
                                          Fill="{StaticResource SuccessBrush}"
@@ -122,17 +113,12 @@
 
                     <!-- Raycast Command Pill (Ctrl+K / Cmd+K) -->
                     <Button Grid.Column="2"
+                            Classes="cmd-pill"
                             HorizontalAlignment="Stretch"
                             VerticalAlignment="Center"
                             MinWidth="200"
                             MaxWidth="340"
                             Margin="12,0"
-                            Background="{StaticResource InputSurfaceBrush}"
-                            BorderBrush="{StaticResource BorderSubtleBrush}"
-                            BorderThickness="1"
-                            CornerRadius="9"
-                            Padding="10,6"
-                            Cursor="Hand"
                             Click="OnOpenQuickSwitcherClick"
                             ToolTip.Tip="Quick Switcher &amp; AppID Jump">
                         <Grid ColumnDefinitions="Auto,*,Auto">
@@ -163,7 +149,7 @@
 
                         <Button Classes="ray-btn ray-ghost"
                                 Command="{Binding RefreshSteamAndLibraryCommand}"
-                                ToolTip.Tip="Refresh Steam library &amp; status (F5)">
+                                ToolTip.Tip="{Binding RefreshShortcutTooltip}">
                             <Path Classes="icon" Data="{StaticResource Icon.Refresh}" Stroke="{StaticResource TextSecondaryBrush}" Width="14" Height="14" />
                         </Button>
 
@@ -217,7 +203,7 @@
                     <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Grid.Column="0" Text="{Binding GlobalNoticeText}" FontSize="12.5"
                                    Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Classes="ray-ghost" Command="{Binding DismissGlobalNoticeCommand}" Padding="6,2">
+                        <Button Grid.Column="1" Classes="ray-btn ray-ghost" Command="{Binding DismissGlobalNoticeCommand}" Padding="6,2" ToolTip.Tip="Dismiss">
                             <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{DynamicResource AccentTextBrush}" Width="11" Height="11" />
                         </Button>
                     </Grid>
@@ -230,7 +216,7 @@
                     <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Grid.Column="0" Text="{Binding ErrorBannerText}" FontSize="12.5"
                                    Foreground="{StaticResource DangerTextBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                        <Button Grid.Column="1" Classes="ray-ghost" Command="{Binding DismissErrorBannerCommand}" Padding="6,2">
+                        <Button Grid.Column="1" Classes="ray-btn ray-ghost" Command="{Binding DismissErrorBannerCommand}" Padding="6,2" ToolTip.Tip="Dismiss">
                             <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource DangerTextBrush}" Width="11" Height="11" />
                         </Button>
                     </Grid>
@@ -273,10 +259,12 @@
                                          Text="{Binding LibrarySearchQuery}"
                                          Watermark="{Binding LibrarySearchWatermark}" />
                                 <Button Grid.Column="1"
-                                        Classes="ray-ghost"
+                                        Classes="ray-btn ray-ghost"
                                         IsVisible="{Binding LibrarySearchQuery, Converter={StaticResource NullToFalseConverter}}"
                                         Command="{Binding ClearLibrarySearchCommand}"
-                                        Margin="4,0,0,0">
+                                        Margin="4,0,0,0"
+                                        Padding="7,5"
+                                        ToolTip.Tip="Clear search">
                                     <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource TextSecondaryBrush}" Width="11" Height="11" />
                                 </Button>
                             </Grid>
@@ -487,13 +475,13 @@
                                             <Image Source="{Binding HeaderImagePath, Converter={StaticResource FilePathToBitmapConverter}}" Stretch="UniformToFill" />
                                         </Border>
                                         <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Spacing="2">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                <Border IsVisible="{Binding IsIdling}" Background="{StaticResource SuccessSubtleBrush}"
-                                                        BorderBrush="{StaticResource SuccessBorderBrush}" BorderThickness="1" CornerRadius="999" Padding="7,1">
+                                            <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left">
+                                                <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                <Border Grid.Column="1" IsVisible="{Binding IsIdling}" Background="{StaticResource SuccessSubtleBrush}"
+                                                        BorderBrush="{StaticResource SuccessBorderBrush}" BorderThickness="1" CornerRadius="999" Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding IdleElapsedText}" FontSize="11" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource SuccessTextBrush}" />
                                                 </Border>
-                                            </StackPanel>
+                                            </Grid>
                                             <StackPanel Orientation="Horizontal" Spacing="10">
                                                 <TextBlock Text="{Binding PlaytimeText}" ToolTip.Tip="{Binding PlaytimeTooltip}" FontSize="11.5" Foreground="{DynamicResource AccentTextBrush}" />
                                                 <TextBlock Text="{Binding LastPlayedText}" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" />
@@ -510,6 +498,7 @@
                                                   Width="13" Height="13" />
                                         </Button>
                                         <Button Grid.Column="3" Classes="ray-btn"
+                                                Classes.ray-success-active="{Binding IsIdling}"
                                                 Command="{Binding $parent[views:MainWindow].ViewModel.ToggleIdleGameCommand}"
                                                 CommandParameter="{Binding AppId}"
                                                 Content="{Binding IdleToggleMenuHeader}" />
@@ -555,7 +544,7 @@
                                 <Path Classes="icon" Data="{StaticResource Icon.Achievements}" Stroke="{DynamicResource AccentTextBrush}" Width="20" Height="20" />
                             </Border>
                             <TextBlock Text="No Game Loaded" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                            <TextBlock Text="Pick a game from your Library, press Ctrl+K to jump quickly, or load any Steam AppID below."
+                            <TextBlock Text="{Binding EmptyManagerHintText}"
                                        FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" TextAlignment="Center" />
                             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                                 <TextBox x:Name="EmptyManagerAppIdBox"
@@ -584,15 +573,15 @@
                                 </Border>
 
                                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="6" Margin="0,0,16,0">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <TextBlock Text="{Binding SelectedGameTitle}" FontSize="17" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-                                        <Border Background="#16FFFFFF" CornerRadius="6" Padding="7,2" VerticalAlignment="Center">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" HorizontalAlignment="Left">
+                                        <TextBlock Grid.Column="0" Text="{Binding SelectedGameTitle}" FontSize="17" FontWeight="Bold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <Border Grid.Column="1" Background="#16FFFFFF" CornerRadius="6" Padding="7,2" VerticalAlignment="Center" Margin="8,0,0,0">
                                             <TextBlock Text="{Binding SelectedGameAppIdText}" FontSize="11" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextSecondaryBrush}" />
                                         </Border>
-                                        <Border IsVisible="{Binding IsSelectedGameIdling}" Background="{StaticResource SuccessSubtleBrush}" BorderBrush="{StaticResource SuccessBorderBrush}" BorderThickness="1" CornerRadius="999" Padding="8,2" VerticalAlignment="Center">
+                                        <Border Grid.Column="2" IsVisible="{Binding IsSelectedGameIdling}" Background="{StaticResource SuccessSubtleBrush}" BorderBrush="{StaticResource SuccessBorderBrush}" BorderThickness="1" CornerRadius="999" Padding="8,2" VerticalAlignment="Center" Margin="8,0,0,0">
                                             <TextBlock Text="Idling" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SuccessTextBrush}" />
                                         </Border>
-                                    </StackPanel>
+                                    </Grid>
 
                                     <Grid ColumnDefinitions="*,Auto" MaxWidth="420" HorizontalAlignment="Left">
                                         <ProgressBar Grid.Column="0" Classes="ray-progress" Width="260" Maximum="100" Value="{Binding UnlockProgressPercent}" VerticalAlignment="Center" />
@@ -662,10 +651,12 @@
                                                  Text="{Binding AchievementSearchQuery}"
                                                  Watermark="{Binding AchievementSearchWatermark}" />
                                         <Button Grid.Column="1"
-                                                Classes="ray-ghost"
+                                                Classes="ray-btn ray-ghost"
                                                 IsVisible="{Binding AchievementSearchQuery, Converter={StaticResource NullToFalseConverter}}"
                                                 Command="{Binding ClearAchievementSearchCommand}"
-                                                Margin="4,0,0,0">
+                                                Margin="4,0,0,0"
+                                                Padding="7,5"
+                                                ToolTip.Tip="Clear search">
                                             <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource TextSecondaryBrush}" Width="11" Height="11" />
                                         </Button>
                                     </Grid>
@@ -711,10 +702,12 @@
                                                  Text="{Binding StatsSearchQuery}"
                                                  Watermark="{Binding StatsSearchWatermark}" />
                                         <Button Grid.Column="1"
-                                                Classes="ray-ghost"
+                                                Classes="ray-btn ray-ghost"
                                                 IsVisible="{Binding StatsSearchQuery, Converter={StaticResource NullToFalseConverter}}"
                                                 Command="{Binding ClearStatsSearchCommand}"
-                                                Margin="4,0,0,0">
+                                                Margin="4,0,0,0"
+                                                Padding="7,5"
+                                                ToolTip.Tip="Clear search">
                                             <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource TextSecondaryBrush}" Width="11" Height="11" />
                                         </Button>
                                     </Grid>
@@ -813,25 +806,25 @@
 
                                                     <!-- Title + Description + Badges -->
                                                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="3" Margin="0,0,12,0">
-                                                        <StackPanel Orientation="Horizontal" Spacing="7">
-                                                            <TextBlock Text="{Binding DisplayTitle}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                            <Border IsVisible="{Binding PendingActionBadge, Converter={StaticResource NullToFalseConverter}}"
+                                                        <Grid ColumnDefinitions="*,Auto,Auto,Auto" HorizontalAlignment="Left">
+                                                            <TextBlock Grid.Column="0" Text="{Binding DisplayTitle}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                            <Border Grid.Column="1" IsVisible="{Binding PendingActionBadge, Converter={StaticResource NullToFalseConverter}}"
                                                                     Background="{DynamicResource AccentSubtleBrush}"
                                                                     BorderBrush="{DynamicResource AccentBorderBrush}"
-                                                                    BorderThickness="1" CornerRadius="999" Padding="7,1">
+                                                                    BorderThickness="1" CornerRadius="999" Padding="7,1" Margin="7,0,0,0" VerticalAlignment="Center">
                                                                 <TextBlock Text="{Binding PendingActionBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}" />
                                                             </Border>
-                                                            <Border IsVisible="{Binding IsHidden}"
+                                                            <Border Grid.Column="2" IsVisible="{Binding IsHidden}"
                                                                     Background="#16FFFFFF" BorderBrush="{StaticResource BorderSubtleBrush}"
-                                                                    BorderThickness="1" CornerRadius="999" Padding="6,1">
+                                                                    BorderThickness="1" CornerRadius="999" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
                                                                 <TextBlock Text="Hidden" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" />
                                                             </Border>
-                                                            <Border IsVisible="{Binding IsProtected}"
+                                                            <Border Grid.Column="3" IsVisible="{Binding IsProtected}"
                                                                     Background="{StaticResource WarningSubtleBrush}" BorderBrush="{StaticResource WarningBorderBrush}"
-                                                                    BorderThickness="1" CornerRadius="999" Padding="6,1">
+                                                                    BorderThickness="1" CornerRadius="999" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
                                                                 <TextBlock Text="Protected" FontSize="10" Foreground="{StaticResource WarningTextBrush}" />
                                                             </Border>
-                                                        </StackPanel>
+                                                        </Grid>
 
                                                         <TextBlock Text="{Binding DisplayDescription}"
                                                                    FontSize="12"
@@ -891,15 +884,15 @@
                                     <Border Classes="glass-card" Margin="0,0,0,7" Padding="14,10">
                                         <Grid ColumnDefinitions="*,Auto">
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3" Margin="0,0,14,0">
-                                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                                    <TextBlock Text="{Binding DisplayName}" FontSize="13.5" FontWeight="SemiBold" />
-                                                    <Border Background="#14FFFFFF" CornerRadius="6" Padding="6,1">
+                                                <Grid ColumnDefinitions="*,Auto,Auto" HorizontalAlignment="Left">
+                                                    <TextBlock Grid.Column="0" Text="{Binding DisplayName}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <Border Grid.Column="1" Background="#14FFFFFF" CornerRadius="6" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding KindLabel}" FontSize="10.5" FontFamily="{StaticResource MonoFont}" Foreground="{DynamicResource AccentTextBrush}" />
                                                     </Border>
-                                                    <Border IsVisible="{Binding IsProtected}" Background="{StaticResource WarningSubtleBrush}" BorderBrush="{StaticResource WarningBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="6,1">
+                                                    <Border Grid.Column="2" IsVisible="{Binding IsProtected}" Background="{StaticResource WarningSubtleBrush}" BorderBrush="{StaticResource WarningBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
                                                         <TextBlock Text="Protected" FontSize="10" Foreground="{StaticResource WarningTextBrush}" />
                                                     </Border>
-                                                </StackPanel>
+                                                </Grid>
                                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                                     <TextBlock Text="{Binding Id}" FontSize="11.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextMutedBrush}" />
                                                     <TextBlock Text="{Binding ConstraintsText}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
@@ -1049,12 +1042,18 @@
                                                     <TextBlock Text="{Binding GameName}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                                     <StackPanel Orientation="Horizontal" Spacing="10">
                                                         <TextBlock Text="{Binding ElapsedText}" FontSize="12" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource SuccessTextBrush}" />
-                                                        <TextBlock Text="{Binding RemainingText}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                        <TextBlock Text="{Binding RemainingText}"
+                                                                   IsVisible="{Binding RemainingText, Converter={StaticResource NullToFalseConverter}}"
+                                                                   FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
                                                     </StackPanel>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                    <Button Classes="ray-btn ray-ghost" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="60" Content="1h" FontSize="11" Padding="6,4" />
-                                                    <Button Classes="ray-btn ray-ghost" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="0" Content="∞" FontSize="11" Padding="6,4" />
+                                                    <Button Classes="ray-btn ray-ghost" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="60" Content="1h" FontSize="11" Padding="6,4" ToolTip.Tip="Set 1h auto-stop timer" />
+                                                    <Button Classes="ray-btn ray-ghost" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="0" Content="∞" FontSize="11" Padding="6,4" ToolTip.Tip="Remove auto-stop timer" />
+                                                    <Button Classes="ray-btn ray-ghost"
+                                                            Command="{Binding $parent[views:MainWindow].ViewModel.OpenGameForManagementCommand}"
+                                                            CommandParameter="{Binding AppId}"
+                                                            Content="Manage" FontSize="11" Padding="7,4" ToolTip.Tip="Open achievements &amp; stats manager" />
                                                     <Button Classes="ray-btn ray-danger"
                                                             Command="{Binding $parent[views:MainWindow].ViewModel.StopIdleGameCommand}"
                                                             CommandParameter="{Binding AppId}"
@@ -1106,10 +1105,12 @@
                                          Text="{Binding IdlerPickerSearchQuery}"
                                          Watermark="{Binding IdlerPickerSearchWatermark}" />
                                 <Button Grid.Column="1"
-                                        Classes="ray-ghost"
+                                        Classes="ray-btn ray-ghost"
                                         IsVisible="{Binding IdlerPickerSearchQuery, Converter={StaticResource NullToFalseConverter}}"
                                         Command="{Binding ClearIdlerPickerSearchCommand}"
-                                        Margin="4,0,0,0">
+                                        Margin="4,0,0,0"
+                                        Padding="7,5"
+                                        ToolTip.Tip="Clear search">
                                     <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource TextSecondaryBrush}" Width="11" Height="11" />
                                 </Button>
                             </Grid>
@@ -1133,6 +1134,7 @@
                                                         <TextBlock Text="{Binding PlaytimeText}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
                                                     </StackPanel>
                                                     <Button Grid.Column="3" Classes="ray-btn"
+                                                            Classes.ray-success-active="{Binding IsIdling}"
                                                             Command="{Binding $parent[views:MainWindow].ViewModel.ToggleIdleGameCommand}"
                                                             CommandParameter="{Binding AppId}"
                                                             Content="{Binding IdleToggleMenuHeader}" FontSize="11.5" Padding="9,5" />
@@ -1158,7 +1160,7 @@
                  ========================================================= -->
             <Border Grid.Row="3"
                     IsVisible="{Binding ShowManagerFooter}"
-                    Background="{StaticResource WindowChromeBrush}"
+                    Classes="chrome-bar"
                     BorderBrush="{StaticResource BorderSubtleBrush}"
                     BorderThickness="0,1,0,0"
                     Padding="18,10">
@@ -1352,11 +1354,11 @@
                         <Grid ColumnDefinitions="*,12,*">
                             <StackPanel Grid.Column="0" Spacing="4">
                                 <TextBlock Text="Min delay (sec)" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
-                                <TextBox Classes="ray-input" Text="{Binding DripMinDelaySecondsText}" />
+                                <TextBox x:Name="DripMinDelayBox" Classes="ray-input" Text="{Binding DripMinDelaySecondsText}" KeyDown="OnInputSubmitKeyDown" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Spacing="4">
                                 <TextBlock Text="Max delay (sec)" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
-                                <TextBox Classes="ray-input" Text="{Binding DripMaxDelaySecondsText}" />
+                                <TextBox x:Name="DripMaxDelayBox" Classes="ray-input" Text="{Binding DripMaxDelaySecondsText}" KeyDown="OnInputSubmitKeyDown" />
                             </StackPanel>
                         </Grid>
 
@@ -1391,7 +1393,12 @@
                         Padding="22"
                         HorizontalAlignment="Center" VerticalAlignment="Center">
                     <StackPanel Spacing="14">
-                        <TextBlock Text="Confirm Game Reset" FontSize="16.5" FontWeight="Bold" Foreground="{StaticResource DangerTextBrush}" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Grid.Column="0" Text="Confirm Game Reset" FontSize="16.5" FontWeight="Bold" Foreground="{StaticResource DangerTextBrush}" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="ray-btn ray-ghost" Command="{Binding CancelResetStatsCommand}" ToolTip.Tip="Close">
+                                <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource TextSecondaryBrush}" Width="13" Height="13" />
+                            </Button>
+                        </Grid>
                         <TextBlock Text="This immediately commits ResetAllStats directly to your Steam account for the selected game and cannot be undone."
                                    FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -1493,9 +1500,10 @@
                                             <TextBlock Text="{Binding Subtitle}" FontSize="11.5" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextMutedBrush}" />
                                         </StackPanel>
                                         <Button Grid.Column="1" Classes="ray-btn ray-ghost" Margin="6,0"
+                                                Classes.ray-success-active="{Binding IsIdling}"
                                                 Command="{Binding $parent[views:MainWindow].ViewModel.IdleQuickSwitcherItemCommand}"
                                                 CommandParameter="{Binding .}"
-                                                Content="Idle" FontSize="11.5" Padding="9,4" />
+                                                Content="{Binding IdleButtonText}" FontSize="11.5" Padding="9,4" />
                                         <Button Grid.Column="2" Classes="ray-btn ray-accent-subtle"
                                                 Command="{Binding $parent[views:MainWindow].ViewModel.ExecuteQuickSwitcherItemCommand}"
                                                 CommandParameter="{Binding .}"
@@ -1504,6 +1512,13 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
+
+                        <TextBlock Text="No matching installed games found — enter any Steam AppID above."
+                                   IsVisible="{Binding HasQuickSwitcherEmpty}"
+                                   FontSize="12"
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,4" />
 
                         <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="4,8,4,2">
                             <TextBlock Text="{Binding QuickSwitcherFooterHint}"

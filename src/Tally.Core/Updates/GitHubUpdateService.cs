@@ -197,7 +197,7 @@ public sealed class GitHubUpdateService : IUpdateService
             ? new HttpClient(messageHandler, disposeHandler: false)
             : new HttpClient();
         _httpClient.Timeout = TimeSpan.FromMinutes(10);
-        string version = typeof(GitHubUpdateService).Assembly.GetName().Version?.ToString(3) ?? "0.5.0";
+        string version = typeof(GitHubUpdateService).Assembly.GetName().Version?.ToString(3) ?? "0.5.1";
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd($"Tally-Updater/{version} (+https://github.com/efeartn/Tally)");
     }
 

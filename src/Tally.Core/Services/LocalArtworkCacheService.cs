@@ -46,7 +46,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
                 Timeout = TimeSpan.FromSeconds(8),
                 MaxResponseContentBufferSize = 10 * 1024 * 1024,
             };
-            string version = typeof(LocalArtworkCacheService).Assembly.GetName().Version?.ToString(3) ?? "0.5.0";
+            string version = typeof(LocalArtworkCacheService).Assembly.GetName().Version?.ToString(3) ?? "0.5.1";
             _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd($"Tally/{version} (+https://github.com/efeartn/Tally)");
             _ownsHttpClient = true;
         }

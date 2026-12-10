@@ -26,6 +26,46 @@
         <Setter Property="BorderThickness" Value="0" />
     </Style>
 
+    <Style Selector="Border.chrome-bar">
+        <Setter Property="Background" Value="{StaticResource WindowChromeBrush}" />
+    </Style>
+
+    <Style Selector="Window.low-ram Border.chrome-bar">
+        <Setter Property="Background" Value="{StaticResource WindowSolidBrush}" />
+    </Style>
+
+    <Style Selector="Button.cmd-pill">
+        <Setter Property="Background" Value="{StaticResource InputSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.12" Easing="CubicEaseOut" />
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.12" Easing="CubicEaseOut" />
+            </Transitions>
+        </Setter>
+    </Style>
+
+    <Style Selector="Button.cmd-pill:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource SurfaceHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
+    </Style>
+
+    <Style Selector="Button.cmd-pill:pressed">
+        <Setter Property="RenderTransform" Value="scale(0.99)" />
+    </Style>
+
+    <Style Selector="Window.low-ram Button.cmd-pill">
+        <Setter Property="Transitions" Value="{x:Null}" />
+    </Style>
+
+    <Style Selector="Window.low-ram Button.cmd-pill:pressed">
+        <Setter Property="RenderTransform" Value="scale(1)" />
+    </Style>
+
     <Style Selector="StackPanel.header-brand-host">
         <Setter Property="Margin" Value="0,0,18,0" />
     </Style>
@@ -364,6 +404,16 @@
                 </Border>
             </ControlTemplate>
         </Setter>
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.12" Easing="CubicEaseOut" />
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.12" Easing="CubicEaseOut" />
+            </Transitions>
+        </Setter>
+    </Style>
+
+    <Style Selector="Window.low-ram RadioButton.chip-pill">
+        <Setter Property="Transitions" Value="{x:Null}" />
     </Style>
 
     <Style Selector="RadioButton.chip-pill:pointerover">
@@ -440,6 +490,7 @@
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
         <Setter Property="CaretBrush" Value="{DynamicResource AccentTextBrush}" />
         <Setter Property="SelectionBrush" Value="{DynamicResource AccentSubtleBrush}" />
+        <Setter Property="SelectionForegroundBrush" Value="#FFFFFFFF" />
         <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="8" />

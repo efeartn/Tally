@@ -173,6 +173,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string QuickSwitcherFooterHint => IsMacOsPlatform
         ? "Enter: Open Manager   •   ⌘+Enter: Toggle Idle   •   Esc: Close"
         : "Enter: Open Manager   •   Ctrl+Enter: Toggle Idle   •   Esc: Close";
+    public string EmptyManagerHintText => IsMacOsPlatform
+        ? "Pick a game from your Library, press ⌘K to jump quickly, or load any Steam AppID below."
+        : "Pick a game from your Library, press Ctrl+K to jump quickly, or load any Steam AppID below.";
+    public string RefreshShortcutTooltip => IsMacOsPlatform
+        ? "Click to refresh Steam status & library (⌘R / F5)"
+        : "Click to refresh Steam status & library (F5)";
 
     public string AppVersionText { get; }
     public string InstallModeBadge { get; }
@@ -515,6 +521,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private int _selectedQuickSwitcherIndex;
+
+    public bool HasQuickSwitcherEmpty => QuickSwitcherResults.Count == 0;
 
     [ObservableProperty]
     private bool _isResetConfirmationOpen;
@@ -3276,6 +3284,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         SelectedQuickSwitcherIndex = QuickSwitcherResults.Count > 0 ? 0 : -1;
+        OnPropertyChanged(nameof(HasQuickSwitcherEmpty));
     }
 
     private void OnIdlerSessionsChanged(object? sender, EventArgs e) =>
@@ -3496,7 +3505,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         var ver = asm.GetName().Version;
-        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.5.0";
+        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.5.1";
     }
 
     public void Dispose()

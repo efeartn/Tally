@@ -390,9 +390,20 @@ public sealed class MainViewModelFeaturesTests : IDisposable
             Assert.Equal("⌘ K", macVm.QuickSwitcherShortcutBadge);
             Assert.Contains("⌘F", macVm.LibrarySearchWatermark);
             Assert.Contains("⌘+Enter", macVm.QuickSwitcherFooterHint);
+            Assert.Contains("⌘K", macVm.EmptyManagerHintText);
+            Assert.Contains("⌘R", macVm.RefreshShortcutTooltip);
             Assert.Equal("App Bundle · macOS Apple Silicon", macVm.InstallModeBadge);
             Assert.True(macVm.HasNoActiveIdlerSessions);
             Assert.Equal("Start Idling", macVm.SelectedGameIdlerButtonText);
+
+            macVm.Initialize();
+            macVm.OpenQuickSwitcherCommand.Execute(null);
+            Assert.False(macVm.HasQuickSwitcherEmpty);
+            macVm.QuickSwitcherQuery = "nonexistent_game_xyz";
+            Assert.True(macVm.HasQuickSwitcherEmpty);
+            Assert.Equal("Idle", new QuickSwitcherItem(440, "TF2", "AppID 440", false, false).IdleButtonText);
+            Assert.Equal("Stop", new QuickSwitcherItem(440, "TF2", "AppID 440", false, true).IdleButtonText);
+            macVm.CloseQuickSwitcherCommand.Execute(null);
 
             await macVm.CheckForUpdatesCommand.ExecuteAsync(null);
             Assert.Contains("up to date", macVm.UpdateStatusText ?? string.Empty, StringComparison.OrdinalIgnoreCase);

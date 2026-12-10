@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.5.1] - 2026-12-10
+
+Targeted **v0.5.1** maintenance & polish release resolving GitHub Actions Node.js 20 deprecation warnings and refining layout clipping, contrast, keyboard ergonomics, and header iconography across Windows, macOS, and Linux.
+
+### Fixed
+- **GitHub Actions Node.js 24 Native Runtime:** Upgraded CI and Release workflow dependencies from `@v4` (Node 20) to verified Node 24-native majors (`actions/checkout@v7`, `actions/setup-dotnet@v6`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`) in `.github/workflows/ci.yml` and `.github/workflows/release.yml`, eliminating runner deprecation annotations.
+- **Title Badge Clipping Prevention:** Switched game, hero header, achievement, and stat title rows in `MainWindow.axaml` from horizontal `StackPanel`s to `<Grid ColumnDefinitions="*,Auto...">` layouts so long names truncate cleanly with ellipsis without pushing `Idling`, `Pending`, `Hidden`, `Protected`, or `AppID` badges off-screen.
+- **Chrome Surface & Contrast Fixes:** Added `.chrome-bar` so the header and footer switch to solid opaque obsidian in **Low-RAM & Lite Mode**, added custom `Button.cmd-pill` Obsidian hover/pressed styling for the header Quick Switcher bar (replacing Fluent's default light overlay), set explicit white text selection contrast (`SelectionForegroundBrush`), and corrected `Icon.TallyLogo` in `Icons.axaml` from 3 to 4 vertical bars + diagonal slash.
+
+### Improved
+- **Crisp Header Brand Icon & Idler Visuals:** Displays the anti-aliased `tally-64.png` app icon directly in the window header, applies emerald `ray-success-active` highlighting to active idling buttons in Library Compact List View, Idler Picker, and Quick Switcher (`Stop` vs. `Idle`), and adds a direct **Manage** button plus timer tooltips (`1h` / `∞`) on active Idler sessions.
+- **Keyboard & Dialog Ergonomics:** Added arrow-key `ScrollIntoView` and an explicit empty-state message inside the Quick Switcher (`HasQuickSwitcherEmpty`), added `Enter` submit in Timed Drip delay inputs (`DripMinDelayBox` / `DripMaxDelayBox`), added a top-right `×` close button on the Reset Confirmation modal, upgraded inline clear/dismiss `×` buttons with `ray-btn` styling & tooltips, added smooth `chip-pill` hover transitions, and added macOS-aware `⌘K` / `⌘R` empty-state and refresh hints.
+
 ## [0.5.0] - 2026-12-07
 
 Full cross-platform release expanding **Tally** to **Windows**, **macOS (Apple Silicon & Intel)**, and **Linux (x64 & ARM64)** with ABI-exact Steamworks native bridging, cross-platform process isolation & running-game guards, multi-OS CI & release packaging, responsive UI refinements, and an expanded **90-test** QA suite.
@@ -122,6 +135,7 @@ Initial public open-source release of **Tally** (**GNU GPLv3**).
 - **Achievement & Stats Manager:** Search, filters, Reveal Hidden, Unlock All / Lock All / Reset Stats, dirty-state staging with Commit/Discard, numeric stat editor, and `Ctrl+K` quick switcher.
 - **Multi-Game Idler & Safety Guard:** Idle up to 32 apps concurrently with live elapsed timers, auto-stop timers, System Tray controls, running-game/VAC guard, and automated CI + GitHub Release pipeline.
 
+[0.5.1]: https://github.com/efeartn/Tally/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/efeartn/Tally/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/efeartn/Tally/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/efeartn/Tally/compare/v0.2.1...v0.3.0
