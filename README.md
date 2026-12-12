@@ -5,6 +5,7 @@
   <p>Modern minimalist Obsidian Glass app (Avalonia UI 11 + Skia) — zero logins, zero bundled Valve binaries, zero bloat.</p>
 
   <p>
+    <a href="https://efeartn.github.io/Tally/"><img src="https://img.shields.io/badge/Website-Open%20Site-6366F1.svg?style=flat-square" alt="Open Website" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-6366F1.svg?style=flat-square" alt="License: GPL v3" /></a>
     <a href="https://github.com/efeartn/Tally/actions/workflows/ci.yml"><img src="https://github.com/efeartn/Tally/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="https://github.com/efeartn/Tally/releases/latest"><img src="https://img.shields.io/github/v/release/efeartn/Tally?style=flat-square&color=10B981" alt="Latest Release" /></a>
@@ -15,6 +16,7 @@
   </p>
 
   <p>
+    <a href="https://efeartn.github.io/Tally/"><strong>Open Website ↗</strong></a> ·
     <a href="#screenshots">Screenshots</a> ·
     <a href="#download--install">Download</a> ·
     <a href="#features">Features</a> ·

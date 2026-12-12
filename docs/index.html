@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tally — Pure-Local Steam Achievement Manager &amp; Multi-Game Idler</title>
+  <meta name="description" content="A fast, open-source desktop app for Windows, macOS, and Linux to manage Steam achievements, stats, backups, and idle up to 32 games — with zero logins, zero API keys, and zero bundled Valve binaries." />
+  <meta name="theme-color" content="#090B10" />
+
+  <link rel="icon" href="assets/tally.svg" type="image/svg+xml" />
+  <link rel="icon" href="assets/tally.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="assets/tally-256.png" />
+
+  <!-- Open Graph / Social Sharing -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Tally" />
+  <meta property="og:title" content="Tally — Pure-Local Steam Achievement Manager &amp; Multi-Game Idler" />
+  <meta property="og:description" content="Manage Steam achievements, stats, timed drips, JSON backups, and idle up to 32 games on Windows, macOS, and Linux. Zero logins or bundled Valve binaries." />
+  <meta property="og:url" content="https://efeartn.github.io/Tally/" />
+  <meta property="og:image" content="https://efeartn.github.io/Tally/assets/og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Tally — Pure-Local Steam Achievement Manager &amp; Multi-Game Idler" />
+  <meta name="twitter:description" content="Fast, lightweight, pure-local Steam Achievement Manager &amp; Multi-Game Idler for Windows, macOS, and Linux." />
+  <meta name="twitter:image" content="https://efeartn.github.io/Tally/assets/og-card.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Tally home">
+        <img src="assets/tally-64.png" alt="Tally logo" width="26" height="26" />
+        <span>Tally</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#showcase">Showcase</a>
+        <a href="#features">Features</a>
+        <a href="#compare">Compare</a>
+        <a href="#downloads">Downloads</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+
+      <div class="header-actions">
+        <a class="icon-link" href="https://github.com/efeartn/Tally" target="_blank" rel="noopener noreferrer" aria-label="Tally on GitHub" title="View source on GitHub">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/>
+          </svg>
+        </a>
+        <a class="btn btn-primary btn-sm" href="#downloads">Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- HERO -->
+    <section class="hero">
+      <div class="container hero-inner">
+        <div class="status-pill">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="release-version" class="mono">v0.5.2</span>
+          <span class="pill-sep" aria-hidden="true">·</span>
+          <span>GPLv3 · Windows · macOS · Linux</span>
+        </div>
+
+        <h1>Steam achievements &amp; idling, kept strictly local.</h1>
+
+        <p class="hero-sub">
+          A fast, open-source desktop app for Windows, macOS, and Linux. Zero logins, zero Steam API keys, zero bundled Valve binaries.
+        </p>
+
+        <div class="hero-cta">
+          <a id="primary-download-btn" class="btn btn-primary" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-Setup-win-x64.exe">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>
+            </svg>
+            <span id="primary-download-label">Download for Windows</span>
+          </a>
+          <a class="btn btn-secondary" href="#downloads">All downloads</a>
+          <a class="text-link" href="https://github.com/efeartn/Tally" target="_blank" rel="noopener noreferrer">
+            View source on GitHub
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 17 17 7"/><path d="M7 7h10v10"/>
+            </svg>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- INTERACTIVE APP SHOWCASE -->
+    <section id="showcase" class="showcase">
+      <div class="container">
+        <div class="showcase-bar">
+          <div class="tablist" role="tablist" aria-label="Tally application views">
+            <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="showcase-panel" data-shot="library">
+              Library
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="showcase-panel" data-shot="achievements">
+              Achievements &amp; Drip
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="showcase-panel" data-shot="idler">
+              Multi-Game Idler
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="showcase-panel" data-shot="settings">
+              Settings &amp; Low-RAM
+            </button>
+          </div>
+          <p id="showcase-caption" class="showcase-caption">
+            Cover Grid or Compact List, offline-aware playtimes, pinned favorites, and one-click idle toggles.
+          </p>
+        </div>
+
+        <div id="showcase-panel" class="window-bezel" role="tabpanel">
+          <div class="bezel-chrome">
+            <div class="bezel-brand">
+              <img src="assets/tally-64.png" alt="" width="16" height="16" />
+              <span id="bezel-title">Tally — Library &amp; Favorites</span>
+            </div>
+            <span class="bezel-meta mono">Avalonia 11 · Skia · .NET 8</span>
+          </div>
+          <div class="bezel-screen">
+            <img id="showcase-img" src="assets/screenshots/library.png" alt="Tally Games Library Cover Grid" width="1280" height="800" />
+          </div>
+        </div>
+
+        <div class="shortcut-strip" aria-label="Keyboard shortcuts">
+          <div class="shortcut-item"><kbd class="mono">Ctrl+K</kbd><span>Quick Switcher</span></div>
+          <div class="shortcut-item"><kbd class="mono">Ctrl+F</kbd><span>Search</span></div>
+          <div class="shortcut-item"><kbd class="mono">Ctrl+S</kbd><span>Commit staged changes</span></div>
+          <div class="shortcut-item"><kbd class="mono">Ctrl+A</kbd><span>Select visible in Select Mode</span></div>
+          <div class="shortcut-item"><kbd class="mono">F5</kbd><span>Refresh Steam library</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ARCHITECTURAL FEATURE BENTO -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Built like a systems utility, not a wrapper.</h2>
+          <p>Every subsystem talks straight to your running local Steam client with process isolation and strict write staging.</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-cell">
+            <div class="cell-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 10l3 2.5L8 15"/><path d="M13 15h3"/>
+              </svg>
+            </div>
+            <h3>Pure-Local Native Bridge</h3>
+            <p>
+              Loads <span class="mono">steamclient64.dll</span>, <span class="mono">steamclient.dylib</span>, or <span class="mono">steamclient.so</span> directly from your local Steam install with OS-exact MSVC and Itanium ABI alignment. No Valve binaries bundled and no login required.
+            </p>
+          </article>
+
+          <article class="bento-cell">
+            <div class="cell-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+              </svg>
+            </div>
+            <h3>Select Mode &amp; Timed Drip</h3>
+            <p>
+              Toggle multi-select tickboxes, review staged changes before clicking Commit, back up or restore JSON snapshots, or unlock queued achievements over randomized <span class="mono">1–3600s</span> delays with automatic pause if a game starts.
+            </p>
+          </article>
+
+          <article class="bento-cell">
+            <div class="cell-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>
+              </svg>
+            </div>
+            <h3>32-Game Isolated Idler</h3>
+            <p>
+              Runs up to 32 concurrent games inside isolated <span class="mono">--worker &lt;AppID&gt;</span> processes guarded by Windows Job Objects, stdin EOF, and <span class="mono">--parent-pid</span> watchdogs so Steam never gets stuck showing ghost In-Game statuses.
+            </p>
+          </article>
+
+          <article class="bento-cell">
+            <div class="cell-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>
+              </svg>
+            </div>
+            <h3>Low-RAM &amp; Lite Mode</h3>
+            <p>
+              Built on native <span class="mono">.NET 8</span> and hardware-accelerated Avalonia Skia. Enable Lite Mode in Settings to strip blur, shadows, and transitions and shrink artwork LRU caches for modest laptops or Steam Deck.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- HONEST COMPARISON TABLE -->
+    <section id="compare" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>How Tally compares</h2>
+          <p>Designed to replace juggling decade-old Windows tools and credential-based idlers with a single audited local client.</p>
+        </div>
+
+        <div class="table-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th class="col-tally">Tally</th>
+                <th>Classic SAM</th>
+                <th>Login-Based Idlers</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Cross-platform (Windows, macOS, Linux)</td>
+                <td class="col-tally"><span class="mark mark-yes" aria-label="Yes"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td>
+                <td><span class="mark mark-no" aria-label="Windows only">Win only</span></td>
+                <td><span class="mark mark-partial">Varies</span></td>
+              </tr>
+              <tr>
+                <td>Zero Steam login, 2FA, or Web API key</td>
+                <td class="col-tally"><span class="mark mark-yes" aria-label="Yes"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td>
+                <td><span class="mark mark-yes" aria-label="Yes"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td>
+                <td><span class="mark mark-no" aria-label="No"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></span></td>
+              </tr>
+              <tr>
+                <td>Built-in 32-game idler &amp; presets</td>
+                <td class="col-tally"><span class="mark mark-yes" aria-label="Yes"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td>
+                <td><span class="mark mark-no" aria-label="No"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></span></td>
+                <td><span class="mark mark-yes" aria-label="Yes"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td>
+              </tr>
+              <tr>
+                <td>Multi-select tickboxes &amp; timed drip unlock</td>
+                <td class="col-tally"><span class="mark mark-yes" aria-label="Yes"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td>
+                <td><span class="mark mark-no" aria-label="No"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></span></td>
+                <td><span class="mark mark-no" aria-label="No"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></span></td>
+              </tr>
+              <tr>
+                <td>JSON achievement &amp; stat backup / restore</td>
+                <td class="col-tally"><span class="mark mark-yes" aria-label="Yes"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td>
+                <td><span class="mark mark-no" aria-label="No"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></span></td>
+                <td><span class="mark mark-no" aria-label="No"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></span></td>
+              </tr>
+              <tr>
+                <td>Crash-proof worker process isolation</td>
+                <td class="col-tally"><span class="mark mark-yes" aria-label="Yes"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td>
+                <td><span class="mark mark-partial">Per-window</span></td>
+                <td><span class="mark mark-partial">Session-bound</span></td>
+              </tr>
+              <tr>
+                <td>Verified SHA-256 auto-updater</td>
+                <td class="col-tally"><span class="mark mark-yes" aria-label="Yes"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td>
+                <td><span class="mark mark-no" aria-label="No"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></span></td>
+                <td><span class="mark mark-partial">Manual / CLI</span></td>
+              </tr>
+              <tr>
+                <td>Low-RAM / Lite Mode for older PCs</td>
+                <td class="col-tally"><span class="mark mark-yes" aria-label="Yes"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td>
+                <td><span class="mark mark-partial">WinForms</span></td>
+                <td><span class="mark mark-partial">Headless only</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOWNLOADS & SHA-256 VERIFICATION -->
+    <section id="downloads" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Download Tally</h2>
+          <p>Self-contained <span class="mono">.NET 8</span> builds signed in CI with unified <a class="inline-link" href="https://github.com/efeartn/Tally/releases/latest/download/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt</a> checksums. Only requires a local Steam installation.</p>
+        </div>
+
+        <div class="os-tabs" role="tablist" aria-label="Operating system downloads">
+          <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-os="windows">Windows</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-os="macos">macOS</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-os="linux">Linux</button>
+        </div>
+
+        <!-- Windows Downloads -->
+        <div class="dl-panel is-active" data-os-panel="windows">
+          <div class="dl-grid dl-grid-2">
+            <a class="dl-card" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-Setup-win-x64.exe">
+              <div class="dl-card-top">
+                <span class="dl-title">Setup Installer (x64)</span>
+                <span class="dl-badge mono">Recommended</span>
+              </div>
+              <p class="dl-desc">Inno Setup wizard with Start Menu shortcut, clean uninstaller, and automatic updates.</p>
+              <span class="dl-file mono">Tally-Setup-win-x64.exe</span>
+            </a>
+
+            <a class="dl-card" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-Portable-win-x64.exe">
+              <div class="dl-card-top">
+                <span class="dl-title">Portable Single-File (x64)</span>
+                <span class="dl-badge dl-badge-muted mono">Zero-install</span>
+              </div>
+              <p class="dl-desc">Single self-contained executable with atomic Win32 in-place self-updates.</p>
+              <span class="dl-file mono">Tally-Portable-win-x64.exe</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- macOS Downloads -->
+        <div class="dl-panel" data-os-panel="macos" hidden>
+          <div class="dl-grid dl-grid-2">
+            <a class="dl-card" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-macOS-arm64.dmg">
+              <div class="dl-card-top">
+                <span class="dl-title">Apple Silicon (M1–M4)</span>
+                <span class="dl-badge mono">arm64</span>
+              </div>
+              <p class="dl-desc">Native arm64 <span class="mono">Tally.app</span> bundle for Apple Silicon Macs running native Steam.</p>
+              <span class="dl-file mono">Tally-macOS-arm64.dmg</span>
+            </a>
+
+            <a class="dl-card" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-macOS-x64.dmg">
+              <div class="dl-card-top">
+                <span class="dl-title">Intel / Rosetta 2</span>
+                <span class="dl-badge dl-badge-muted mono">x64</span>
+              </div>
+              <p class="dl-desc">For Intel Macs or Apple Silicon Macs still running an <span class="mono">x86_64</span> Steam client.</p>
+              <span class="dl-file mono">Tally-macOS-x64.dmg</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Linux Downloads -->
+        <div class="dl-panel" data-os-panel="linux" hidden>
+          <div class="dl-grid dl-grid-3">
+            <a class="dl-card" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-Linux-x64.AppImage">
+              <div class="dl-card-top">
+                <span class="dl-title">Linux x64 AppImage</span>
+                <span class="dl-badge mono">AppImage</span>
+              </div>
+              <p class="dl-desc">Portable AppImage with atomic in-place self-updates and <span class="mono">.desktop</span> support.</p>
+              <span class="dl-file mono">Tally-Linux-x64.AppImage</span>
+            </a>
+
+            <a class="dl-card" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-Linux-x64.tar.gz">
+              <div class="dl-card-top">
+                <span class="dl-title">Linux x64 Archive</span>
+                <span class="dl-badge dl-badge-muted mono">tar.gz</span>
+              </div>
+              <p class="dl-desc">Tarball containing <span class="mono">Tally</span> binary, desktop entry, icons, and GPLv3 license.</p>
+              <span class="dl-file mono">Tally-Linux-x64.tar.gz</span>
+            </a>
+
+            <a class="dl-card" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-Linux-arm64.tar.gz">
+              <div class="dl-card-top">
+                <span class="dl-title">Linux ARM64 Archive</span>
+                <span class="dl-badge dl-badge-muted mono">arm64</span>
+              </div>
+              <p class="dl-desc">Self-contained ARM64 Linux build with matching desktop entry and icons.</p>
+              <span class="dl-file mono">Tally-Linux-arm64.tar.gz</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Copyable Verify Box -->
+        <div class="verify-box">
+          <div class="verify-meta">
+            <span class="verify-label">Verify SHA-256 checksum</span>
+            <a class="inline-link mono" href="https://github.com/efeartn/Tally/releases/latest/download/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt ↗</a>
+          </div>
+          <div class="verify-cmd-row">
+            <code id="verify-cmd" class="mono">Get-FileHash .\Tally-Setup-win-x64.exe -Algorithm SHA256</code>
+            <button id="copy-verify-btn" type="button" class="btn btn-secondary btn-sm">Copy</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PRIVACY & NETWORK TRANSPARENCY -->
+    <section class="section">
+      <div class="container">
+        <div class="transparency-card">
+          <div class="transparency-head">
+            <div>
+              <h2>Zero telemetry. Auditable network surface.</h2>
+              <p>Tally never asks for your Steam password, Guard code, cookies, or Web API key. Outbound HTTPS is strictly limited to two endpoints:</p>
+            </div>
+            <span class="mono zero-badge">0 telemetry · 0 analytics · 0 logins</span>
+          </div>
+
+          <div class="endpoint-grid">
+            <div class="endpoint-row">
+              <span class="mono endpoint-host">api.github.com/repos/efeartn/Tally/releases/latest</span>
+              <span class="endpoint-purpose">Optional release check &amp; SHA-256 verified update manifest (toggleable in Settings).</span>
+            </div>
+            <div class="endpoint-row">
+              <span class="mono endpoint-host">shared.fastly.steamstatic.com / steamcdn-a.akamaihd.net</span>
+              <span class="endpoint-purpose">Public header &amp; achievement icons fetched only when absent from local <span class="mono">appcache/librarycache</span>.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Frequently asked questions</h2>
+          <p>Straight answers on code signing, VAC safety, packaging, and Linux Steam discovery.</p>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary>Why do Windows SmartScreen or macOS Gatekeeper show a warning on first launch?</summary>
+            <p>
+              Tally is 100% open-source under GNU GPLv3 and built transparently from source in GitHub Actions with public <span class="mono">SHA256SUMS.txt</span> checksums, without a commercial EV code-signing certificate. On Windows, click <strong>More info → Run anyway</strong>; on macOS, right-click <span class="mono">Tally.app</span> → <strong>Open</strong> (or allow it in Privacy &amp; Security).
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Can editing achievements or idling trigger a VAC ban?</summary>
+            <p>
+              Achievement and stat commits use Steam's standard <span class="mono">ISteamUserStats</span> client APIs while games are closed, and Tally includes a cross-platform running-game guard that pauses Drip unlocks and blocks commits if a Steam game or protected title is detected. As a general rule, never run Steam utilities while playing VAC-protected multiplayer games.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Should I choose Windows Setup Installer or Portable?</summary>
+            <p>
+              Choose <strong>Setup</strong> (<span class="mono">Tally-Setup-win-x64.exe</span>) for a normal Start Menu installation, smaller LZMA2 download, and one-click installer updates. Choose <strong>Portable</strong> (<span class="mono">Tally-Portable-win-x64.exe</span>) for a single zero-install executable you can place anywhere with atomic in-place self-updates.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Does Linux support Flatpak, Snap, and custom Steam directories?</summary>
+            <p>
+              Yes. Tally checks <span class="mono">~/.steam/steam</span>, <span class="mono">~/.local/share/Steam</span>, <span class="mono">~/.steam/root</span>, <span class="mono">~/.steam/debian-installation</span>, Flatpak (<span class="mono">com.valvesoftware.Steam</span>), and Snap automatically. For custom setups, set <span class="mono">TALLY_STEAM_PATH</span> (or <span class="mono">STEAM_DIR</span>) and/or <span class="mono">TALLY_STEAMCLIENT_PATH</span>.
+            </p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="assets/tally-64.png" alt="" width="20" height="20" />
+        <span>Tally</span>
+        <span class="pill-sep">·</span>
+        <span class="footer-license">GNU GPLv3</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/efeartn/Tally" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/efeartn/Tally/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/efeartn/Tally/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
+        <a href="https://github.com/efeartn/Tally/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
+        <a href="https://github.com/efeartn/Tally/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
