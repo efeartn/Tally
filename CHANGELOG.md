@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.5.2] - 2026-12-12
+
+Visual & polish release introducing **Tally's new Minimalist Obsidian Trophy logo** alongside targeted keyboard, modal, tray, and UI contrast bugfixes across Windows, macOS, and Linux.
+
+### Changed
+- **New Minimalist Trophy Brand Identity:** Replaced the previous progress-ring icon with a clean frosted-platinum-to-indigo geometric trophy & emerald spark icon across `assets/tally-master.png`, all multi-resolution PNGs (`16px`–`1024px`), `assets/tally.ico`, `assets/tally.svg`, and `Icon.TallyLogo` in `src/Tally.App/Themes/Icons.axaml`.
+
+### Fixed
+- **Avalonia `Ctrl+A` / `Escape` & Modal Shortcut Guards (`MainWindow.axaml.cs`):** Fixed `Ctrl+A` inside `AchievementSearchBox` selecting achievements instead of search text (by checking `FindAncestorOfType<TextBox>` on the visual source instead of `e.Source is not TextBox`), stopped `Escape` from being swallowed when no overlay or Select Mode is active, and blocked global shortcuts (`F5`, `Ctrl+K`, `Ctrl+F`, `Ctrl+R`, `Ctrl+S`, `Ctrl+A`) behind blocking Update/Reset/Drip modals.
+- **Tray Async Crash Guard (`App.axaml.cs`):** Wrapped the `async void` UI-thread dispatch in `DesktopTrayService.StopAllRequested` with a `try/catch` guard so background stop-all failures cannot crash the host process.
+- **Banner Layout Spacing & Wrapping (`MainWindow.axaml`):** Bound Row 1 banner container visibility to `HasAnyBanner` so no empty 10px gap appears beneath the header when no banners are active, and enabled `TextWrapping="Wrap"` on `GlobalNoticeText`.
+
+### Improved
+- **Hover Contrast, Tooltips & Message Polish:** Bound icon and label foregrounds on `Update`, `Drip`, and `Reset Stats` buttons to `$parent[Button].Foreground` for crisp white contrast on solid accent/danger hover fills, added missing `Close` / `Delete preset` tooltips, and replaced `achievement(s)`/`stat(s)`/`game(s)`/`session(s)` strings with natural singular/plural wording.
+
 ## [0.5.1] - 2026-12-10
 
 Targeted **v0.5.1** maintenance & polish release resolving GitHub Actions Node.js 20 deprecation warnings and refining layout clipping, contrast, keyboard ergonomics, and header iconography across Windows, macOS, and Linux.
@@ -135,6 +150,7 @@ Initial public open-source release of **Tally** (**GNU GPLv3**).
 - **Achievement & Stats Manager:** Search, filters, Reveal Hidden, Unlock All / Lock All / Reset Stats, dirty-state staging with Commit/Discard, numeric stat editor, and `Ctrl+K` quick switcher.
 - **Multi-Game Idler & Safety Guard:** Idle up to 32 apps concurrently with live elapsed timers, auto-stop timers, System Tray controls, running-game/VAC guard, and automated CI + GitHub Release pipeline.
 
+[0.5.2]: https://github.com/efeartn/Tally/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/efeartn/Tally/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/efeartn/Tally/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/efeartn/Tally/compare/v0.3.0...v0.4.0

@@ -1,189 +1,126 @@
-"""Deterministic brand icon generator for Tally.
+"""Brand icon generator for Tally.
 
-Generates:
-  - assets/tally.svg
+Generates from assets/tally-master.png:
+  - assets/tally.svg (matching Minimal Trophy vector edition)
   - assets/tally-16.png, 32, 48, 64, 128, 256, 512, 1024
   - assets/tally.ico (multi-resolution 16..256)
 """
 
 from __future__ import annotations
 
-import math
 from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = ROOT / "assets"
+MASTER_PATH = ASSETS_DIR / "tally-master.png"
 SIZES = [16, 32, 48, 64, 128, 256, 512, 1024]
 ICO_SIZES = [16, 32, 48, 64, 128, 256]
 
 SVG_CONTENT = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
   <defs>
-    <linearGradient id="bg-grad" x1="24" y1="16" x2="232" y2="240" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#161B26"/>
-      <stop offset="100%" stop-color="#0B0E14"/>
+    <linearGradient id="sq-bg" x1="28" y1="12" x2="228" y2="244" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1A1F2E"/>
+      <stop offset="52%" stop-color="#10131C"/>
+      <stop offset="100%" stop-color="#090B10"/>
     </linearGradient>
-    <linearGradient id="rim-grad" x1="20" y1="16" x2="236" y2="240" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#364158"/>
-      <stop offset="50%" stop-color="#222938"/>
-      <stop offset="100%" stop-color="#1A202C"/>
+    <linearGradient id="sq-rim" x1="24" y1="12" x2="232" y2="244" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7B89AD" stop-opacity="0.85"/>
+      <stop offset="45%" stop-color="#4A5575" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#1A2030" stop-opacity="0.75"/>
     </linearGradient>
-    <linearGradient id="slash-grad" x1="48" y1="184" x2="208" y2="72" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#6366F1"/>
-      <stop offset="55%" stop-color="#4F8DF9"/>
-      <stop offset="100%" stop-color="#38BDF8"/>
-    </linearGradient>
-    <linearGradient id="sheen-grad" x1="128" y1="16" x2="128" y2="128" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+    <linearGradient id="sq-sheen" x1="128" y1="12" x2="128" y2="124" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.09"/>
       <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
     </linearGradient>
+    <radialGradient id="sq-glow" cx="50%" cy="50%" r="48%">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.22"/>
+      <stop offset="65%" stop-color="#6366F1" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0.0"/>
+    </radialGradient>
+    <linearGradient id="trophy-fill" x1="128" y1="88" x2="128" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="55%" stop-color="#C7D2FE"/>
+      <stop offset="100%" stop-color="#818CF8"/>
+    </linearGradient>
+    <linearGradient id="handle-grad" x1="128" y1="96" x2="128" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E2E8F0"/>
+      <stop offset="100%" stop-color="#818CF8"/>
+    </linearGradient>
+    <linearGradient id="emerald-spark" x1="128" y1="50" x2="128" y2="80" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <radialGradient id="emerald-halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0.0"/>
+    </radialGradient>
   </defs>
-
-  <!-- Minimalist dark squircle base -->
-  <rect x="12" y="12" width="232" height="232" rx="54" fill="url(#bg-grad)" stroke="url(#rim-grad)" stroke-width="3"/>
-  <rect x="14" y="14" width="228" height="114" rx="52" fill="url(#sheen-grad)"/>
-
-  <!-- Four crisp vertical tally bars -->
-  <rect x="64"  y="62" width="18" height="132" rx="9" fill="#F4F6FA"/>
-  <rect x="98"  y="62" width="18" height="132" rx="9" fill="#F4F6FA"/>
-  <rect x="132" y="62" width="18" height="132" rx="9" fill="#F4F6FA"/>
-  <rect x="166" y="62" width="18" height="132" rx="9" fill="#F4F6FA"/>
-
-  <!-- Subtle dark halo behind diagonal strike for depth -->
-  <line x1="46" y1="176" x2="210" y2="80" stroke="#0B0E14" stroke-width="26" stroke-linecap="round" stroke-opacity="0.85"/>
-
-  <!-- Bold indigo-to-cyan completion slash (5-count tally mark) -->
-  <line x1="46" y1="176" x2="210" y2="80" stroke="url(#slash-grad)" stroke-width="18" stroke-linecap="round"/>
+  <rect x="12" y="12" width="232" height="232" rx="56" fill="url(#sq-bg)"/>
+  <rect x="12" y="12" width="232" height="232" rx="56" fill="url(#sq-glow)"/>
+  <rect x="14" y="14" width="228" height="114" rx="54" fill="url(#sq-sheen)"/>
+  <rect x="12.75" y="12.75" width="230.5" height="230.5" rx="55.25" stroke="url(#sq-rim)" stroke-width="1.5"/>
+  <!-- Minimalist geometric handles -->
+  <path d="M 92 98 H 79 C 72 98 68 103 68 111 C 68 123 76 131 90 132" stroke="url(#handle-grad)" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 164 98 H 177 C 184 98 188 103 188 111 C 188 123 180 131 166 132" stroke="url(#handle-grad)" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Smooth geometric chalice + stem + rounded pill base -->
+  <path d="M 95 90 H 161 C 163.5 90 165 91.5 165 94 V 121 C 165 144 149 158 128 158 C 107 158 91 144 91 121 V 94 C 91 91.5 92.5 90 95 90 Z" fill="url(#trophy-fill)"/>
+  <rect x="121" y="155" width="14" height="25" rx="4" fill="url(#trophy-fill)"/>
+  <rect x="97" y="177" width="62" height="12" rx="6" fill="url(#trophy-fill)"/>
+  <!-- Subtle halo + crisp 4-point emerald spark -->
+  <circle cx="128" cy="65" r="22" fill="url(#emerald-halo)"/>
+  <path d="M 128 50 Q 128 65 143 65 Q 128 65 128 80 Q 128 65 113 65 Q 128 65 128 50 Z" fill="url(#emerald-spark)"/>
 </svg>
 """
 
 
-def lerp(a: float, b: float, t: float) -> float:
-    return a + (b - a) * t
-
-
-def lerp_color(c1: tuple[int, int, int], c2: tuple[int, int, int], t: float) -> tuple[int, int, int, int]:
-    t = max(0.0, min(1.0, t))
-    return (
-        int(round(lerp(c1[0], c2[0], t))),
-        int(round(lerp(c1[1], c2[1], t))),
-        int(round(lerp(c1[2], c2[2], t))),
-        255,
-    )
-
-
-def dist_point_to_segment(px: float, py: float, x1: float, y1: float, x2: float, y2: float) -> tuple[float, float]:
-    dx = x2 - x1
-    dy = y2 - y1
-    len_sq = dx * dx + dy * dy
-    if len_sq == 0:
-        return math.hypot(px - x1, py - y1), 0.0
-    t = max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / len_sq))
-    proj_x = x1 + t * dx
-    proj_y = y1 + t * dy
-    return math.hypot(px - proj_x, py - proj_y), t
+def find_squircle_bounds(img: Image.Image) -> tuple[int, int, int, int]:
+    """Locate the dark squircle bounding box inside an opaque white backdrop."""
+    w, h = img.size
+    px = img.load()
+    mid_y = h // 2
+    mid_x = w // 2
+    xs = [x for x in range(w) if (px[x, mid_y][0] + px[x, mid_y][1] + px[x, mid_y][2]) < 540]
+    ys = [y for y in range(h) if (px[mid_x, y][0] + px[mid_x, y][1] + px[mid_x, y][2]) < 540]
+    if not xs or not ys:
+        return (0, 0, w, h)
+    return (xs[0], ys[0], xs[-1] + 1, ys[-1] + 1)
 
 
 def render_master_image(size: int = 1024) -> Image.Image:
-    """Render 4x supersampled (1024x1024) master icon with anti-aliased gradients."""
-    scale = size / 256.0
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img, "RGBA")
+    """Load assets/tally-master.png, preserving transparent squircle corners when already alpha-masked."""
+    if not MASTER_PATH.exists():
+        raise FileNotFoundError(f"Master icon not found at {MASTER_PATH}")
 
-    # 1. Squircle background + rim
-    pad = int(round(12 * scale))
-    radius = int(round(54 * scale))
-    border_w = max(2, int(round(3 * scale)))
+    src = Image.open(MASTER_PATH).convert("RGBA")
+    if src.getpixel((0, 0))[3] == 0:
+        return src.resize((size, size), Image.Resampling.LANCZOS) if src.size != (size, size) else src
 
-    # Outer rim
-    draw.rounded_rectangle(
-        [pad, pad, size - pad, size - pad],
-        radius=radius,
-        fill=(38, 45, 61, 255),
-    )
+    left, top, right, bottom = find_squircle_bounds(src)
+    inset = 2
+    crop_box = (left + inset, top + inset, right - inset, bottom - inset)
+    cropped = src.crop(crop_box)
+    cw, ch = cropped.size
 
-    # Inner dark canvas with subtle vertical tone
-    inner_pad = pad + border_w
-    inner_radius = max(4, radius - border_w)
-    draw.rounded_rectangle(
-        [inner_pad, inner_pad, size - inner_pad, size - inner_pad],
-        radius=inner_radius,
-        fill=(14, 17, 23, 255),
-    )
-
-    # Subtle top sheen highlight
-    sheen_mask = Image.new("L", (size, size), 0)
-    sheen_draw = ImageDraw.Draw(sheen_mask)
-    sheen_draw.rounded_rectangle(
-        [inner_pad, inner_pad, size - inner_pad, size - inner_pad],
-        radius=inner_radius,
+    ss = 4
+    radius = int(round(cw * (178.0 / 824.0)))
+    mask_hi = Image.new("L", (cw * ss, ch * ss), 0)
+    mask_draw = ImageDraw.Draw(mask_hi)
+    mask_draw.rounded_rectangle(
+        [0, 0, cw * ss - 1, ch * ss - 1],
+        radius=radius * ss,
         fill=255,
     )
-    sheen_layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    sheen_px = sheen_layer.load()
-    sheen_end = int(size * 0.48)
-    for y in range(inner_pad, sheen_end):
-        t = 1.0 - (y - inner_pad) / max(1, (sheen_end - inner_pad))
-        alpha = int(round(20 * (t * t)))
-        if alpha > 0:
-            row_col = (255, 255, 255, alpha)
-            for x in range(inner_pad, size - inner_pad):
-                sheen_px[x, y] = row_col
-    sheen_clipped = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    sheen_clipped.paste(sheen_layer, (0, 0), sheen_mask)
-    img = Image.alpha_composite(img, sheen_clipped)
-    draw = ImageDraw.Draw(img, "RGBA")
+    mask = mask_hi.resize((cw, ch), Image.Resampling.LANCZOS)
+    cropped.putalpha(mask)
 
-    # 2. Four crisp vertical tally bars
-    bar_xs = [64, 98, 132, 166]
-    bar_w = 18 * scale
-    bar_y0 = 62 * scale
-    bar_y1 = 194 * scale
-    bar_r = int(round(9 * scale))
-    for bx in bar_xs:
-        x0 = int(round(bx * scale))
-        draw.rounded_rectangle(
-            [x0, int(round(bar_y0)), int(round(x0 + bar_w)), int(round(bar_y1))],
-            radius=bar_r,
-            fill=(244, 246, 250, 255),
-        )
+    pad = int(round(size * (12.0 / 256.0)))
+    target_w = size - 2 * pad
+    scaled = cropped.resize((target_w, target_w), Image.Resampling.LANCZOS)
 
-    # 3. Halo + Indigo-to-Cyan diagonal completion slash
-    sx1, sy1 = 46 * scale, 176 * scale
-    sx2, sy2 = 210 * scale, 80 * scale
-    halo_r = 13.0 * scale
-    slash_r = 9.0 * scale
-
-    halo_layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    halo_px = halo_layer.load()
-    slash_layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    slash_px = slash_layer.load()
-
-    c_start = (99, 102, 241)   # #6366F1 Indigo
-    c_mid = (79, 141, 249)     # #4F8DF9 Electric Blue
-    c_end = (56, 189, 248)     # #38BDF8 Cyan
-
-    min_x = max(0, int(min(sx1, sx2) - halo_r - 3))
-    max_x = min(size - 1, int(max(sx1, sx2) + halo_r + 3))
-    min_y = max(0, int(min(sy1, sy2) - halo_r - 3))
-    max_y = min(size - 1, int(max(sy1, sy2) + halo_r + 3))
-
-    for y in range(min_y, max_y + 1):
-        for x in range(min_x, max_x + 1):
-            d, t = dist_point_to_segment(x + 0.5, y + 0.5, sx1, sy1, sx2, sy2)
-            if d <= halo_r + 1.5:
-                ha = max(0.0, min(1.0, (halo_r + 0.5 - d)))
-                if ha > 0:
-                    halo_px[x, y] = (11, 14, 20, int(round(220 * ha)))
-            if d <= slash_r + 1.5:
-                sa = max(0.0, min(1.0, (slash_r + 0.5 - d)))
-                if sa > 0:
-                    col = lerp_color(c_start, c_mid, t / 0.55) if t < 0.55 else lerp_color(c_mid, c_end, (t - 0.55) / 0.45)
-                    slash_px[x, y] = (col[0], col[1], col[2], int(round(255 * sa)))
-
-    img = Image.alpha_composite(img, halo_layer)
-    img = Image.alpha_composite(img, slash_layer)
-    return img
+    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    canvas.paste(scaled, (pad, pad), scaled)
+    return canvas
 
 
 def main() -> None:
@@ -202,7 +139,6 @@ def main() -> None:
         print(f"Generated {png_path} ({png_path.stat().st_size} bytes)")
 
     ico_path = ASSETS_DIR / "tally.ico"
-    # Save multi-resolution ICO with 256 as base and append_images for smaller sizes
     ico_images[-1].save(
         ico_path,
         format="ICO",

@@ -11,7 +11,7 @@
     <a href="https://github.com/efeartn/Tally/releases"><img src="https://img.shields.io/github/downloads/efeartn/Tally/total?style=flat-square&color=6366F1" alt="Downloads" /></a>
     <img src="https://img.shields.io/badge/Platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0EA5E9.svg?style=flat-square" alt="Platform: Windows, macOS, Linux" />
     <img src="https://img.shields.io/badge/.NET-8.0-512BD4.svg?style=flat-square" alt=".NET 8.0" />
-    <img src="https://img.shields.io/badge/Tests-90%20Passing-10B981.svg?style=flat-square" alt="Tests: 90 Passing" />
+    <img src="https://img.shields.io/badge/Tests-91%20Passing-10B981.svg?style=flat-square" alt="Tests: 91 Passing" />
   </p>
 
   <p>

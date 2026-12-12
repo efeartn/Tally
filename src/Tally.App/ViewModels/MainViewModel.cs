@@ -216,6 +216,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CommitBlockedReason))]
+    [NotifyPropertyChangedFor(nameof(HasAnyBanner))]
     [NotifyCanExecuteChangedFor(nameof(CommitChangesCommand))]
     [NotifyCanExecuteChangedFor(nameof(RequestResetStatsCommand))]
     [NotifyCanExecuteChangedFor(nameof(StartDripUnlockCommand))]
@@ -398,6 +399,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string? _statusFeedbackText;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAnyBanner))]
     private string? _errorBannerText;
 
     [ObservableProperty]
@@ -562,9 +564,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _autoCheckUpdates;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAnyBanner))]
     private string? _globalNoticeText;
 
     public bool HasSelectedGame => SelectedGameAppId > 0;
+    public bool HasAnyBanner => HasRunningGameWarning || !string.IsNullOrWhiteSpace(GlobalNoticeText) || !string.IsNullOrWhiteSpace(ErrorBannerText);
+    public bool HasBlockingModalOpen => IsUpdateModalOpen || IsResetConfirmationOpen || IsDripModalOpen;
+    public bool HasDismissibleOverlayOrMode => (IsUpdateModalOpen && !IsDownloadingUpdate) || IsResetConfirmationOpen || IsDripModalOpen || IsQuickSwitcherOpen || IsSettingsDrawerOpen || IsAchievementSelectMode;
     public string SelectedGameIdlerButtonText => IsSelectedGameIdling ? "Stop Idling" : "Start Idling";
     public bool HasActiveIdlerSessions => ActiveIdlerCount > 0;
     public bool HasNoActiveIdlerSessions => ActiveIdlerCount == 0;
@@ -1170,7 +1176,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         UpdateBatchSelectionCounts();
         if (stagedCount > 0)
         {
-            StatusFeedbackText = $"Staged unlock for {stagedCount} selected achievement(s).";
+            StatusFeedbackText = $"Staged unlock for {Plural(stagedCount, "selected achievement", "selected achievements")}.";
         }
     }
 
@@ -1196,7 +1202,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         UpdateBatchSelectionCounts();
         if (stagedCount > 0)
         {
-            StatusFeedbackText = $"Staged lock for {stagedCount} selected achievement(s).";
+            StatusFeedbackText = $"Staged lock for {Plural(stagedCount, "selected achievement", "selected achievements")}.";
         }
     }
 
@@ -1742,7 +1748,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             UpdatePendingStateSummary();
             UpdateBatchSelectionCounts();
             ApplyAchievementFilter();
-            StatusFeedbackText = $"Saved {result.AppliedAchievements} achievement(s) and {result.AppliedStats} stat(s) to Steam.";
+            StatusFeedbackText = $"Saved {Plural(result.AppliedAchievements, "achievement", "achievements")} and {Plural(result.AppliedStats, "stat", "stats")} to Steam.";
         }
         catch (Exception ex)
         {
@@ -1914,7 +1920,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 string extra = summary.SkippedProtectedOrInvalid > 0
                     ? $" ({summary.SkippedProtectedOrInvalid} protected/invalid skipped)"
                     : string.Empty;
-                StatusFeedbackText = $"Restored {summary.StagedAchievements} achievement(s) and {summary.StagedStats} stat(s) into pending review{extra}.";
+                StatusFeedbackText = $"Restored {Plural(summary.StagedAchievements, "achievement", "achievements")} and {Plural(summary.StagedStats, "stat", "stats")} into pending review{extra}.";
             }
         }
         catch (Exception ex)
@@ -2041,7 +2047,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         DripCompletedCount = 0;
         DripTotalCount = queue.Count;
         DripProgressPercent = 0;
-        DripStatusText = $"Starting drip unlock for {queue.Count} achievement(s)...";
+        DripStatusText = $"Starting drip unlock for {Plural(queue.Count, "achievement", "achievements")}...";
         ErrorBannerText = null;
         NotifyManagerActionCommandsCanExecute();
 
@@ -2173,7 +2179,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     _dispatchToUi(() =>
                     {
                         ErrorBannerText = result.ErrorMessage ?? $"Steam rejected commit for '{achTitle}'.";
-                        StatusFeedbackText = $"Drip unlock stopped at {completed}/{total} achievement(s).";
+                        StatusFeedbackText = $"Drip unlock stopped at {completed}/{Plural(total, "achievement", "achievements")}.";
                     });
                     return;
                 }
@@ -2205,7 +2211,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 if (!ct.IsCancellationRequested && !_disposed && SelectedGameAppId == appId)
                 {
-                    StatusFeedbackText = $"Drip unlock finished ({completed}/{total} achievement(s) unlocked).";
+                    StatusFeedbackText = $"Drip unlock finished ({completed}/{Plural(total, "achievement", "achievements")} unlocked).";
                 }
             });
         }
@@ -2430,7 +2436,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             if (_idlerCoordinator.ActiveCount >= IdlerCoordinator.MaxConcurrentSessions)
             {
-                GlobalNoticeText = $"Started {started} game(s); reached Steam's 32-game limit.";
+                GlobalNoticeText = $"Started {Plural(started, "game", "games")}; reached Steam's 32-game limit.";
                 break;
             }
 
@@ -2488,7 +2494,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         HasSavedPresets = SavedIdlerPresets.Count > 0;
         NewPresetNameText = string.Empty;
         PersistSettings();
-        GlobalNoticeText = $"Saved preset '{name}' ({appIds.Count} game(s)).";
+        GlobalNoticeText = $"Saved preset '{name}' ({Plural(appIds.Count, "game", "games")}).";
     }
 
     [RelayCommand]
@@ -2536,7 +2542,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         if (started > 0)
         {
-            GlobalNoticeText = $"Started preset '{preset.Name}' ({started} new session(s)).";
+            GlobalNoticeText = $"Started preset '{preset.Name}' ({Plural(started, "new session", "new sessions")}).";
         }
         else
         {
@@ -3507,6 +3513,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var ver = asm.GetName().Version;
         return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.5.1";
     }
+
+    private static string Plural(int count, string singular, string plural) =>
+        count == 1 ? $"1 {singular}" : $"{count} {plural}";
 
     public void Dispose()
     {

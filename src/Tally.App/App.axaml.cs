@@ -114,9 +114,18 @@ public sealed partial class App : Application
         _trayService.OpenRequested += (_, _) => Dispatcher.UIThread.Post(RestoreMainWindow);
         _trayService.StopAllRequested += (_, _) => Dispatcher.UIThread.Post(async () =>
         {
-            if (_mainViewModel is not null && _mainViewModel.StopAllIdlingCommand.CanExecute(null))
+            if (_mainViewModel is null || !_mainViewModel.StopAllIdlingCommand.CanExecute(null))
+            {
+                return;
+            }
+
+            try
             {
                 await _mainViewModel.StopAllIdlingCommand.ExecuteAsync(null);
+            }
+            catch
+            {
+                // Avoid crashing the process on async void tray dispatch failures.
             }
         });
         _trayService.ExitRequested += (_, _) => Dispatcher.UIThread.Post(ExitApplication);
@@ -206,7 +215,7 @@ public sealed partial class App : Application
         if (showNotification && _mainViewModel is not null)
         {
             string msg = _mainViewModel.ActiveIdlerCount > 0
-                ? $"Idling {_mainViewModel.ActiveIdlerCount} game(s) in the background."
+                ? $"Idling {_mainViewModel.ActiveIdlerCount} {(_mainViewModel.ActiveIdlerCount == 1 ? "game" : "games")} in the background."
                 : "Running in the background. Right-click the tray icon to open or exit.";
             _trayService.ShowBalloon("Tally", msg);
         }

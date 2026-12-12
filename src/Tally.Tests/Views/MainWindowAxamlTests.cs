@@ -1,7 +1,9 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Tally.App.Themes;
 using Tally.App.ViewModels;
 using Tally.App.Views;
@@ -186,6 +188,124 @@ public sealed class MainWindowAxamlTests : IDisposable
                 RoutedEvent = InputElement.KeyDownEvent,
                 Key = Key.F5,
             });
+
+            window.AllowRealClose();
+            window.Close();
+        }
+        finally
+        {
+            vm?.Dispose();
+            await idler.DisposeAsync();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task MainWindow_BannerVisibility_ModalShortcutGuards_AndTextBoxCtrlA()
+    {
+        string settingsPath = Path.Combine(_rootDir, "settings_guard.json");
+        var supervisor = new FakeWorkerSupervisor();
+        var idler = new IdlerCoordinator(supervisor);
+        var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "artwork_guard"));
+
+        MainViewModel? vm = null;
+        MainWindow? window = null;
+
+        try
+        {
+            vm = new MainViewModel(
+                new FakeSteamLocator(_rootDir),
+                new SteamLibraryScanner(),
+                supervisor,
+                idler,
+                new FakeProcessGuard(),
+                artwork,
+                settingsStore: new AppSettingsStore(settingsPath),
+                dispatchToUi: action =>
+                {
+                    if (Dispatcher.UIThread.CheckAccess())
+                    {
+                        action();
+                    }
+                    else
+                    {
+                        Dispatcher.UIThread.Post(action);
+                    }
+                },
+                searchDebounceMs: 0);
+
+            window = new MainWindow(vm);
+            vm.Initialize();
+            window.Show();
+            window.UpdateLayout();
+
+            // 1. HasAnyBanner tracks GlobalNoticeText / ErrorBannerText accurately
+            Assert.False(vm.HasAnyBanner);
+            vm.GlobalNoticeText = "Saved preset";
+            Assert.True(vm.HasAnyBanner);
+            vm.DismissGlobalNoticeCommand.Execute(null);
+            Assert.False(vm.HasAnyBanner);
+            vm.ErrorBannerText = "Example error";
+            Assert.True(vm.HasAnyBanner);
+            vm.DismissErrorBannerCommand.Execute(null);
+            Assert.False(vm.HasAnyBanner);
+
+            // 2. Escape is not swallowed when no overlay/mode is open, and dismisses Select Mode when open
+            var idleEsc = new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.Escape,
+            };
+            window.RaiseEvent(idleEsc);
+            Assert.False(idleEsc.Handled);
+
+            await vm.OpenGameForManagementCommand.ExecuteAsync(440u);
+            window.UpdateLayout();
+
+            vm.IsAchievementSelectMode = true;
+            Assert.True(vm.HasDismissibleOverlayOrMode);
+
+            var closeSelectEsc = new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.Escape,
+            };
+            window.RaiseEvent(closeSelectEsc);
+            Assert.True(closeSelectEsc.Handled);
+            Assert.False(vm.IsAchievementSelectMode);
+
+            // 3. Ctrl/Cmd+A inside a TextBox visual child does not select all achievements
+            vm.IsAchievementSelectMode = true;
+            TextBox? searchBox = window.FindControl<TextBox>("AchievementSearchBox");
+            Assert.NotNull(searchBox);
+            InputElement textChild = searchBox.GetVisualDescendants().OfType<InputElement>().FirstOrDefault() ?? searchBox;
+            var textBoxCtrlA = new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.A,
+                KeyModifiers = vm.IsMacOsPlatform ? KeyModifiers.Meta : KeyModifiers.Control,
+            };
+            textChild.RaiseEvent(textBoxCtrlA);
+            Assert.Equal(0, vm.SelectedBatchCount);
+
+            // 4. Ctrl/Cmd+S is blocked while a blocking modal is open
+            vm.FilteredAchievements[0].IsAchieved = true;
+            Assert.True(vm.HasPendingChanges);
+            vm.RequestResetStatsCommand.Execute(null);
+            Assert.True(vm.IsResetConfirmationOpen);
+            Assert.True(vm.HasBlockingModalOpen);
+
+            var blockedSave = new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.S,
+                KeyModifiers = vm.IsMacOsPlatform ? KeyModifiers.Meta : KeyModifiers.Control,
+            };
+            window.RaiseEvent(blockedSave);
+            await Task.Delay(50);
+            Assert.True(vm.HasPendingChanges);
+
+            vm.CancelResetStatsCommand.Execute(null);
+            Assert.False(vm.HasBlockingModalOpen);
 
             window.AllowRealClose();
             window.Close();

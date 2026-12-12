@@ -1,8 +1,8 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- Minimalist Tally Mark Badge (4 vertical + 1 diagonal) -->
-    <StreamGeometry x:Key="Icon.TallyLogo">M 4.5 5 V 19 M 9.5 5 V 19 M 14.5 5 V 19 M 19.5 5 V 19 M 2 16.5 L 22 7.5</StreamGeometry>
+    <!-- Minimal Trophy Brand Mark (cup + handles + stem + base) -->
+    <StreamGeometry x:Key="Icon.TallyLogo">M 7 5 H 17 V 10 A 5 5 0 0 1 7 10 Z M 7 6.5 H 4.5 V 8 A 3 3 0 0 0 7.5 11 M 17 6.5 H 19.5 V 8 A 3 3 0 0 1 16.5 11 M 12 15 V 18.5 M 8.5 19.5 H 15.5 M 12 1.5 V 3</StreamGeometry>
 
     <!-- Navigation & Workspace -->
     <StreamGeometry x:Key="Icon.Library">M 3 3 H 10 V 10 H 3 Z M 14 3 H 21 V 10 H 14 Z M 3 14 H 10 V 21 H 3 Z M 14 14 H 21 V 21 H 14 Z</StreamGeometry>

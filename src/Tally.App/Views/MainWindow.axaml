@@ -142,8 +142,8 @@
                                 Padding="10,5"
                                 ToolTip.Tip="An update is available">
                             <StackPanel Orientation="Horizontal" Spacing="5">
-                                <Path Classes="icon" Data="{StaticResource Icon.Update}" Stroke="{DynamicResource AccentTextBrush}" Width="13" Height="13" />
-                                <TextBlock Text="Update" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" />
+                                <Path Classes="icon" Data="{StaticResource Icon.Update}" Stroke="{Binding $parent[Button].Foreground}" Width="13" Height="13" />
+                                <TextBlock Text="Update" FontSize="12" Foreground="{Binding $parent[Button].Foreground}" />
                             </StackPanel>
                         </Button>
 
@@ -185,7 +185,7 @@
             <!-- =========================================================
                  ROW 1: GUARDRAIL & NOTICE BANNERS
                  ========================================================= -->
-            <StackPanel Grid.Row="1" Margin="18,10,18,0" Spacing="6">
+            <StackPanel Grid.Row="1" Margin="18,10,18,0" Spacing="6" IsVisible="{Binding HasAnyBanner}">
                 <Border IsVisible="{Binding HasRunningGameWarning}"
                         Background="{StaticResource WarningSubtleBrush}"
                         BorderBrush="{StaticResource WarningBorderBrush}"
@@ -202,7 +202,8 @@
                         BorderThickness="1" CornerRadius="10" Padding="12,8">
                     <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Grid.Column="0" Text="{Binding GlobalNoticeText}" FontSize="12.5"
-                                   Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                                   Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" />
                         <Button Grid.Column="1" Classes="ray-btn ray-ghost" Command="{Binding DismissGlobalNoticeCommand}" Padding="6,2" ToolTip.Tip="Dismiss">
                             <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{DynamicResource AccentTextBrush}" Width="11" Height="11" />
                         </Button>
@@ -686,8 +687,8 @@
                                         <Button Classes="ray-btn" Command="{Binding LockAllCommand}" Content="Lock All" Padding="10,6" />
                                         <Button Classes="ray-btn ray-accent-subtle" Command="{Binding OpenDripModalCommand}" Padding="10,6" ToolTip.Tip="Gradually unlock achievements over randomized delays">
                                             <StackPanel Orientation="Horizontal" Spacing="5">
-                                                <Path Classes="icon" Data="{StaticResource Icon.Idler}" Stroke="{DynamicResource AccentTextBrush}" Width="13" Height="13" />
-                                                <TextBlock Text="Drip" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" />
+                                                <Path Classes="icon" Data="{StaticResource Icon.Idler}" Stroke="{Binding $parent[Button].Foreground}" Width="13" Height="13" />
+                                                <TextBlock Text="Drip" FontSize="12" Foreground="{Binding $parent[Button].Foreground}" />
                                             </StackPanel>
                                         </Button>
                                     </StackPanel>
@@ -713,8 +714,8 @@
                                     </Grid>
                                     <Button Grid.Column="1" Classes="ray-btn ray-danger" Command="{Binding RequestResetStatsCommand}">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <Path Classes="icon" Data="{StaticResource Icon.Trash}" Stroke="{StaticResource DangerTextBrush}" Width="13" Height="13" />
-                                            <TextBlock Text="Reset Stats" FontSize="12" Foreground="{StaticResource DangerTextBrush}" />
+                                            <Path Classes="icon" Data="{StaticResource Icon.Trash}" Stroke="{Binding $parent[Button].Foreground}" Width="13" Height="13" />
+                                            <TextBlock Text="Reset Stats" FontSize="12" Foreground="{Binding $parent[Button].Foreground}" />
                                         </StackPanel>
                                     </Button>
                                 </Grid>
@@ -1017,7 +1018,8 @@
                                                     </Button>
                                                     <Button Classes="ray-btn ray-ghost" Padding="3,2"
                                                             Command="{Binding $parent[views:MainWindow].ViewModel.DeleteIdlerPresetCommand}"
-                                                            CommandParameter="{Binding .}">
+                                                            CommandParameter="{Binding .}"
+                                                            ToolTip.Tip="Delete preset">
                                                         <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource TextMutedBrush}" Width="10" Height="10" />
                                                     </Button>
                                                 </StackPanel>
@@ -1207,7 +1209,7 @@
                                 </StackPanel>
                                 <TextBlock Text="{Binding InstallModeBadge}" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" />
                             </StackPanel>
-                            <Button Grid.Column="1" Classes="ray-btn ray-ghost" Command="{Binding CloseSettingsDrawerCommand}">
+                            <Button Grid.Column="1" Classes="ray-btn ray-ghost" Command="{Binding CloseSettingsDrawerCommand}" ToolTip.Tip="Close">
                                 <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource TextSecondaryBrush}" Width="14" Height="14" />
                             </Button>
                         </Grid>
@@ -1319,7 +1321,7 @@
                     <StackPanel Spacing="14">
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock Grid.Column="0" Text="Timed Achievement Unlocker (Drip)" FontSize="16.5" FontWeight="Bold" />
-                            <Button Grid.Column="1" Classes="ray-btn ray-ghost" Command="{Binding CloseDripModalCommand}">
+                            <Button Grid.Column="1" Classes="ray-btn ray-ghost" Command="{Binding CloseDripModalCommand}" ToolTip.Tip="Close">
                                 <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource TextSecondaryBrush}" Width="13" Height="13" />
                             </Button>
                         </Grid>
@@ -1434,7 +1436,7 @@
                                 </Border>
                             </StackPanel>
                             <TextBlock Grid.Column="1" Text="{Binding UpdateAssetSizeText}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <Button Grid.Column="2" Classes="ray-btn ray-ghost" Command="{Binding CloseUpdateModalCommand}" Padding="6">
+                            <Button Grid.Column="2" Classes="ray-btn ray-ghost" Command="{Binding CloseUpdateModalCommand}" Padding="6" ToolTip.Tip="Close">
                                 <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource TextSecondaryBrush}" Width="12" Height="12" />
                             </Button>
                         </Grid>

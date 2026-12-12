@@ -166,8 +166,16 @@ public sealed partial class MainWindow : Window
 
         if (e.Key == Key.Escape)
         {
-            vm.HandleEscapeCommand.Execute(null);
-            e.Handled = true;
+            if (vm.HasDismissibleOverlayOrMode)
+            {
+                vm.HandleEscapeCommand.Execute(null);
+                e.Handled = true;
+            }
+            return;
+        }
+
+        if (vm.HasBlockingModalOpen)
+        {
             return;
         }
 
@@ -218,12 +226,15 @@ public sealed partial class MainWindow : Window
             vm.ActiveSection == AppSection.Achievements &&
             vm.ManagerSubTab == ManagerSubTabKind.Achievements &&
             vm.IsAchievementSelectMode &&
-            e.Source is not TextBox)
+            !IsInsideTextBox(e.Source as Visual))
         {
             vm.SelectAllVisibleAchievementsCommand.Execute(null);
             e.Handled = true;
         }
     }
+
+    private static bool IsInsideTextBox(Visual? visual) =>
+        visual?.FindAncestorOfType<TextBox>(includeSelf: true) is not null;
 
     private static bool HasPrimaryModifier(KeyModifiers modifiers, bool isMacOs) =>
         isMacOs
