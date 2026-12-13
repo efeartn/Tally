@@ -35,6 +35,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly Action<string>? _applyAccentCallback;
     private readonly Action<bool>? _applyLowRamCallback;
     private readonly Action? _clearImageMemoryCacheCallback;
+    private readonly Action<string> _openFolder;
     private readonly int _searchDebounceMs;
     private readonly AchievementSessionEditor _sessionEditor = new();
 
@@ -87,7 +88,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Action<bool>? applyLowRamCallback = null,
         Action? clearImageMemoryCacheCallback = null,
         int searchDebounceMs = 120,
-        bool? isMacOsOverride = null)
+        bool? isMacOsOverride = null,
+        Action<string>? openFolder = null)
     {
         _steamLocator = steamLocator ?? throw new ArgumentNullException(nameof(steamLocator));
         _libraryScanner = libraryScanner ?? throw new ArgumentNullException(nameof(libraryScanner));
@@ -106,6 +108,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _applyAccentCallback = applyAccentCallback;
         _applyLowRamCallback = applyLowRamCallback;
         _clearImageMemoryCacheCallback = clearImageMemoryCacheCallback;
+        _openFolder = openFolder ?? (path => OpenExternal(Directory.CreateDirectory(path).FullName));
         _searchDebounceMs = Math.Max(0, searchDebounceMs);
         IsMacOsPlatform = isMacOsOverride ?? OperatingSystem.IsMacOS();
 
@@ -328,6 +331,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private AchievementFilterKind _achievementFilter = AchievementFilterKind.All;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AchievementSortIndex))]
+    private AchievementSortKind _achievementSort;
+
+    public int AchievementSortIndex
+    {
+        get => (int)AchievementSort;
+        set
+        {
+            if (Enum.IsDefined((AchievementSortKind)value))
+            {
+                AchievementSort = (AchievementSortKind)value;
+            }
+        }
+    }
+
+    public string AchievementMatchText => $"Showing {FilteredAchievements.Count} of {_allAchievements.Count}";
+
+    [ObservableProperty]
+    private string _idlerPickerMatchText = "Showing 0 of 0";
+
+    [ObservableProperty]
     private bool _revealHiddenAchievements;
 
     [ObservableProperty]
@@ -505,6 +529,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Compact Settings Drawer state
     [ObservableProperty]
     private bool _isSettingsDrawerOpen;
+
+    [ObservableProperty]
+    private string _diskArtworkSizeText = "Calculating…";
+
+    [ObservableProperty]
+    private string? _storageStatusText;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ClearDiskArtworkCacheCommand))]
+    private bool _isMeasuringArtwork;
 
     [ObservableProperty]
     private string _selectedAccentPreset = ThemeAccentManager.DefaultPresetName;
@@ -929,30 +963,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         try
         {
-            if (OperatingSystem.IsWindows())
-            {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = url,
-                    UseShellExecute = true,
-                });
-            }
-            else
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = OperatingSystem.IsMacOS() ? "open" : "xdg-open",
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                };
-                psi.ArgumentList.Add(url);
-                Process.Start(psi);
-            }
+            OpenExternal(url);
         }
         catch (Exception ex)
         {
             UpdateStatusText = $"Could not open browser: {ex.Message}";
         }
+    }
+
+    private static void OpenExternal(string target)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+            return;
+        }
+
+        var startInfo = new ProcessStartInfo(OperatingSystem.IsMacOS() ? "open" : "xdg-open")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        startInfo.ArgumentList.Add(target);
+        Process.Start(startInfo);
     }
 
     private bool CanDownloadAndApplyUpdate() =>
@@ -1585,7 +1618,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             _allAchievements.Clear();
             _allStats.Clear();
-            FilteredAchievements.Clear();
+            ApplyAchievementFilter();
             FilteredStats.Clear();
             UnlockedAchievementCount = 0;
             TotalAchievementCount = 0;
@@ -2402,6 +2435,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void SelectAllVisibleIdlerGames()
+    {
+        int available = RemainingIdlerSlots - SelectedPickerCount;
+        foreach (var game in FilteredIdlerPickerGames)
+        {
+            if (game.IsHidden || game.IsIdling || game.IsSelectedForIdle)
+            {
+                continue;
+            }
+
+            if (available <= 0)
+            {
+                GlobalNoticeText = $"Selection limited to {IdlerCoordinator.MaxConcurrentSessions} games including active sessions.";
+                break;
+            }
+
+            game.IsSelectedForIdle = true;
+            available--;
+        }
+        UpdatePickerSelectionSummary();
+    }
+
+    [RelayCommand]
     private void ClearIdlerPickerSelection()
     {
         foreach (var game in _allGames)
@@ -2568,13 +2624,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // ==================== COMPACT SETTINGS DRAWER ====================
 
     [RelayCommand]
-    private void OpenSettingsDrawer()
+    private async Task OpenSettingsDrawerAsync()
     {
         IsQuickSwitcherOpen = false;
         IsResetConfirmationOpen = false;
         IsUpdateModalOpen = false;
         IsDripModalOpen = false;
         IsSettingsDrawerOpen = true;
+        StorageStatusText = null;
+        if (!IsMeasuringArtwork)
+        {
+            await UpdateDiskArtworkSizeAsync(clear: false);
+        }
     }
 
     [RelayCommand]
@@ -2599,26 +2660,64 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ClearImageCache()
     {
         _clearImageMemoryCacheCallback?.Invoke();
+        StorageStatusText = "Artwork memory cache cleared.";
+    }
 
-        foreach (string sub in new[] { "headers", "icons" })
+    [RelayCommand]
+    private void OpenAppDataFolder()
+    {
+        try
         {
-            string dir = Path.Combine(_artworkCache.CacheDirectory, sub);
-            if (!Directory.Exists(dir))
-            {
-                continue;
-            }
+            _openFolder(AppDataPaths.GetTallyDataDirectory());
+            StorageStatusText = null;
+        }
+        catch (Exception ex)
+        {
+            StorageStatusText = $"Could not open the app data folder: {ex.Message}";
+        }
+    }
 
-            try
+    private bool CanClearDiskArtworkCache() => !IsMeasuringArtwork;
+
+    [RelayCommand(CanExecute = nameof(CanClearDiskArtworkCache))]
+    private Task ClearDiskArtworkCacheAsync() => UpdateDiskArtworkSizeAsync(clear: true);
+
+    private async Task UpdateDiskArtworkSizeAsync(bool clear)
+    {
+        IsMeasuringArtwork = true;
+        DiskArtworkSizeText = clear ? "Clearing…" : "Calculating…";
+        try
+        {
+            long bytes = await Task.Run(() =>
             {
-                Directory.Delete(dir, recursive: true);
-            }
-            catch
+                if (clear)
+                {
+                    _artworkCache.ClearDiskCache();
+                }
+                return _artworkCache.GetDiskCacheSizeBytes();
+            });
+            DiskArtworkSizeText = bytes switch
             {
-                // Ignore locked files and still clear everything else.
+                < 1024 => $"{bytes} B",
+                < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
+                _ => $"{bytes / (1024.0 * 1024):0.#} MB",
+            };
+            if (clear)
+            {
+                StorageStatusText = bytes == 0
+                    ? "Disk artwork cache cleared."
+                    : "Some artwork is still in use or has been downloaded again.";
             }
         }
-
-        GlobalNoticeText = "Image memory & thumbnail cache cleared.";
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            DiskArtworkSizeText = "Unavailable";
+            StorageStatusText = $"Could not access the artwork cache: {ex.Message}";
+        }
+        finally
+        {
+            IsMeasuringArtwork = false;
+        }
     }
 
     [RelayCommand]
@@ -2790,6 +2889,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         DebounceFilter(ref _statsDebounceCts, value, ApplyStatsFilter);
 
     partial void OnAchievementFilterChanged(AchievementFilterKind value) => ApplyAchievementFilter();
+    partial void OnAchievementSortChanged(AchievementSortKind value) => ApplyAchievementFilter();
     partial void OnQuickSwitcherQueryChanged(string value) => UpdateQuickSwitcherResults();
 
     private void DebounceFilter(ref CancellationTokenSource? cts, string query, Action applyFilter)
@@ -2922,6 +3022,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         item.IsDirty = _sessionEditor.IsAchievementPending(item.Id);
         UpdatePendingStateSummary();
+        RefreshAchievementOrderAfterEdit();
     }
 
     private void OnStatItemEdited(StatItemViewModel item)
@@ -2977,6 +3078,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             bool effective = _sessionEditor.GetEffectiveAchievementState(vm.Id);
             bool dirty = _sessionEditor.IsAchievementPending(vm.Id);
             vm.SyncFromEditor(effective, dirty);
+        }
+        RefreshAchievementOrderAfterEdit();
+    }
+
+    private void RefreshAchievementOrderAfterEdit()
+    {
+        if (AchievementFilter is AchievementFilterKind.Locked or AchievementFilterKind.Unlocked ||
+            AchievementSort != AchievementSortKind.Default || !string.IsNullOrWhiteSpace(AchievementSearchQuery))
+        {
+            ApplyAchievementFilter();
         }
     }
 
@@ -3133,6 +3244,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         string query = IdlerPickerSearchQuery.Trim();
         var matching = new List<GameItemViewModel>(_allGames.Count);
+        int total = 0;
 
         foreach (var game in _allGames)
         {
@@ -3141,6 +3253,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 continue;
             }
 
+            total++;
             bool matchesFilter = IdlerPickerFilter switch
             {
                 IdlerPickerFilterKind.Games => game.IsStandardGame && (game.IsInstalled || game.IsOwned),
@@ -3173,6 +3286,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         HasFilteredIdlerPickerEmpty = FilteredIdlerPickerGames.Count == 0;
+        IdlerPickerMatchText = $"Showing {matching.Count} of {total}";
 
         if (!IsResolvingMetadata && FilteredIdlerPickerGames.Any(g => string.IsNullOrWhiteSpace(g.HeaderImagePath)))
         {
@@ -3204,9 +3318,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ApplyAchievementFilter()
     {
         string query = AchievementSearchQuery.Trim();
-        FilteredAchievements.Clear();
-
-        foreach (var ach in _allAchievements)
+        var matches = _allAchievements.Where(ach =>
         {
             bool matchesFilter = AchievementFilter switch
             {
@@ -3216,22 +3328,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 _ => true,
             };
 
-            if (!matchesFilter)
-            {
-                continue;
-            }
+            return matchesFilter && (query.Length == 0 ||
+                ach.DisplayTitle.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                ach.DisplayDescription.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                ach.Id.Contains(query, StringComparison.OrdinalIgnoreCase));
+        });
 
-            if (!string.IsNullOrEmpty(query) &&
-                !ach.DisplayTitle.Contains(query, StringComparison.OrdinalIgnoreCase) &&
-                !ach.DisplayDescription.Contains(query, StringComparison.OrdinalIgnoreCase) &&
-                !ach.Id.Contains(query, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
+        // Keep snapshot order for ties and sort only by titles the user can see.
+        var ordered = AchievementSort switch
+        {
+            AchievementSortKind.LockedFirst => matches.OrderBy(a => a.IsAchieved),
+            AchievementSortKind.UnlockedFirst => matches.OrderByDescending(a => a.IsAchieved),
+            AchievementSortKind.Name => matches.OrderBy(a => a.DisplayTitle, StringComparer.CurrentCultureIgnoreCase),
+            _ => matches,
+        };
 
+        FilteredAchievements.Clear();
+        foreach (var ach in ordered)
+        {
             FilteredAchievements.Add(ach);
         }
 
+        OnPropertyChanged(nameof(AchievementMatchText));
         HasFilteredAchievementsEmpty = _allAchievements.Count > 0 && FilteredAchievements.Count == 0;
     }
 
@@ -3511,7 +3629,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         var ver = asm.GetName().Version;
-        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.5.1";
+        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.6.0";
     }
 
     private static string Plural(int count, string singular, string plural) =>

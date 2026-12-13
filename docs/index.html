@@ -17,7 +17,7 @@
   <meta property="og:title" content="Tally — Pure-Local Steam Achievement Manager &amp; Multi-Game Idler" />
   <meta property="og:description" content="Manage Steam achievements, stats, timed drips, JSON backups, and idle up to 32 games on Windows, macOS, and Linux. Zero logins or bundled Valve binaries." />
   <meta property="og:url" content="https://efeartn.github.io/Tally/" />
-  <meta property="og:image" content="https://efeartn.github.io/Tally/assets/og-card.png" />
+  <meta property="og:image" content="https://efeartn.github.io/Tally/assets/og-card.png?v=0.6.0" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
 
@@ -25,7 +25,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Tally — Pure-Local Steam Achievement Manager &amp; Multi-Game Idler" />
   <meta name="twitter:description" content="Fast, lightweight, pure-local Steam Achievement Manager &amp; Multi-Game Idler for Windows, macOS, and Linux." />
-  <meta name="twitter:image" content="https://efeartn.github.io/Tally/assets/og-card.png" />
+  <meta name="twitter:image" content="https://efeartn.github.io/Tally/assets/og-card.png?v=0.6.0" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -65,7 +65,7 @@
       <div class="container hero-inner">
         <div class="status-pill">
           <span class="status-dot" aria-hidden="true"></span>
-          <span id="release-version" class="mono">v0.5.2</span>
+          <span id="release-version" class="mono">v0.6.0</span>
           <span class="pill-sep" aria-hidden="true">·</span>
           <span>GPLv3 · Windows · macOS · Linux</span>
         </div>
@@ -113,7 +113,7 @@
             </button>
           </div>
           <p id="showcase-caption" class="showcase-caption">
-            Cover Grid or Compact List, offline-aware playtimes, pinned favorites, and one-click idle toggles.
+            Pin favorites, check playtime, and start or stop idling from the cover grid.
           </p>
         </div>
 
@@ -126,11 +126,12 @@
             <span class="bezel-meta mono">Avalonia 11 · Skia · .NET 8</span>
           </div>
           <div class="bezel-screen">
-            <img id="showcase-img" src="assets/screenshots/library.png" alt="Tally Games Library Cover Grid" width="1280" height="800" />
+            <img id="showcase-img" src="assets/screenshots/library.png?v=0.6.0" alt="Tally Games Library Cover Grid" width="1280" height="800" />
           </div>
         </div>
 
         <div class="shortcut-strip" aria-label="Keyboard shortcuts">
+          <div class="shortcut-item"><kbd class="mono">Ctrl+1/2/3</kbd><span>Library, Manager, Idler</span></div>
           <div class="shortcut-item"><kbd class="mono">Ctrl+K</kbd><span>Quick Switcher</span></div>
           <div class="shortcut-item"><kbd class="mono">Ctrl+F</kbd><span>Search</span></div>
           <div class="shortcut-item"><kbd class="mono">Ctrl+S</kbd><span>Commit staged changes</span></div>
@@ -464,6 +465,6 @@
     </div>
   </footer>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=0.6.0"></script>
 </body>
 </html>

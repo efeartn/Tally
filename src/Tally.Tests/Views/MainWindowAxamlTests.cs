@@ -28,6 +28,150 @@ public sealed class MainWindowAxamlTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task SectionShortcuts_WorkWithCtrlAndCmdAndRespectBlockingModals()
+    {
+        foreach (bool mac in new[] { false, true })
+        {
+            await WithWindowAsync((window, vm) =>
+            {
+                bool Press(Key key, KeyModifiers modifiers)
+                {
+                    var input = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = modifiers };
+                    window.RaiseEvent(input);
+                    return input.Handled;
+                }
+
+                var primary = mac ? KeyModifiers.Meta : KeyModifiers.Control;
+                Assert.False(Press(Key.D2, KeyModifiers.None));
+                Assert.False(Press(Key.D3, primary | KeyModifiers.Shift));
+                Assert.Equal(AppSection.Library, vm.ActiveSection);
+                vm.IsQuickSwitcherOpen = true;
+                Assert.True(Press(Key.D2, primary));
+                Assert.False(vm.IsQuickSwitcherOpen);
+                Assert.Equal(AppSection.Achievements, vm.ActiveSection);
+                vm.IsUpdateModalOpen = true;
+                Assert.False(Press(Key.D3, primary));
+                vm.IsUpdateModalOpen = false;
+                vm.IsDripModalOpen = true;
+                Assert.False(Press(Key.D1, primary));
+                vm.IsDripModalOpen = false;
+                vm.IsResetConfirmationOpen = true;
+                Assert.False(Press(Key.D3, primary));
+                Assert.Equal(AppSection.Achievements, vm.ActiveSection);
+                vm.IsResetConfirmationOpen = false;
+                Assert.True(Press(Key.D3, primary));
+                Assert.Equal(AppSection.Idler, vm.ActiveSection);
+                Assert.True(Press(Key.D1, primary));
+                Assert.Equal(AppSection.Library, vm.ActiveSection);
+                return Task.CompletedTask;
+            }, mac);
+        }
+    }
+
+    [AvaloniaFact]
+    public Task Manager_SortPickerMatchCountAndPendingStatBadgeReflectEdits() =>
+        WithWindowAsync(async (window, vm) =>
+        {
+            await vm.OpenGameForManagementCommand.ExecuteAsync(400u);
+            window.UpdateLayout();
+            var sort = window.FindControl<ComboBox>("AchievementSortBox")!;
+            Assert.Equal(0, sort.SelectedIndex);
+            vm.IsAchievementSelectMode = true;
+            vm.FilteredAchievements[0].IsSelectedForBatch = true;
+            sort.SelectedIndex = 3;
+            Assert.Equal(AchievementSortKind.Name, vm.AchievementSort);
+            Assert.Equal("Cupcake", vm.FilteredAchievements[0].DisplayTitle);
+            Assert.True(vm.FilteredAchievements[1].IsSelectedForBatch);
+            window.FindControl<TextBox>("AchievementSearchBox")!.Text = "Lab";
+            Assert.Equal("Showing 1 of 2", window.FindControl<TextBlock>("AchievementMatchCount")!.Text);
+            vm.ManagerSubTab = ManagerSubTabKind.Stats;
+            window.UpdateLayout();
+            var badge = Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Pending");
+            var input = Assert.Single(window.GetVisualDescendants().OfType<TextBox>(), t => t.DataContext is StatItemViewModel);
+            Assert.False(badge.IsEffectivelyVisible);
+            input.Text = "15";
+            Assert.True(badge.IsEffectivelyVisible);
+            input.Text = "invalid";
+            Assert.False(badge.IsEffectivelyVisible);
+            input.Text = "12";
+            vm.DiscardChangesCommand.Execute(null);
+            Assert.False(badge.IsEffectivelyVisible);
+            input.Text = "24";
+            Assert.True(badge.IsEffectivelyVisible);
+            await vm.CommitChangesCommand.ExecuteAsync(null);
+            Assert.False(badge.IsEffectivelyVisible);
+            Assert.Equal("24", Assert.Single(vm.FilteredStats).OriginalValueText);
+        });
+
+    [AvaloniaFact]
+    public Task Idler_SelectAllButtonSelectsOnlySearchResults() =>
+        WithWindowAsync((window, vm) =>
+        {
+            vm.ActiveSection = AppSection.Idler;
+            window.UpdateLayout();
+            window.FindControl<TextBox>("IdlerPickerSearchBox")!.Text = "Portal";
+            Assert.Equal("Showing 1 of 2", window.FindControl<TextBlock>("IdlerPickerMatchCount")!.Text);
+            window.FindControl<Button>("SelectAllIdlerButton")!.Command!.Execute(null);
+            vm.IdlerPickerSearchQuery = "";
+            Assert.Equal(400u, Assert.Single(vm.FilteredIdlerPickerGames, g => g.IsSelectedForIdle).AppId);
+            return Task.CompletedTask;
+        });
+
+    [AvaloniaFact]
+    public Task Settings_StorageButtonsUseIndependentCommandsAndShowSize() =>
+        WithWindowAsync(async (window, vm) =>
+        {
+            vm.LowRamMode = true;
+            await vm.OpenSettingsDrawerCommand.ExecuteAsync(null);
+            window.UpdateLayout();
+            var size = window.FindControl<TextBlock>("DiskArtworkSize")!;
+            Assert.Equal("2 B", size.Text);
+            window.FindControl<Button>("ClearMemoryButton")!.Command!.Execute(null);
+            Assert.Contains("memory", vm.StorageStatusText);
+            Assert.Equal("2 B", size.Text);
+            window.FindControl<Button>("OpenAppDataButton")!.Command!.Execute(null);
+            Assert.Equal(AppDataPaths.GetTallyDataDirectory(), _openedFolder);
+            window.FindControl<Button>("ClearDiskButton")!.Command!.Execute(null);
+            await vm.ClearDiskArtworkCacheCommand.ExecutionTask!;
+            Assert.Equal("0 B", size.Text);
+            Assert.Contains("low-ram", window.Classes);
+        });
+
+    private string? _openedFolder;
+
+    private async Task WithWindowAsync(Func<MainWindow, MainViewModel, Task> test, bool mac = false)
+    {
+        var supervisor = new FakeWorkerSupervisor();
+        await using var idler = new IdlerCoordinator(supervisor);
+        using var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "artwork"));
+        var headers = Directory.CreateDirectory(Path.Combine(artwork.CacheDirectory, "headers"));
+        foreach (var (id, name) in new[] { (400, "Portal"), (220, "Half-Life 2") })
+        {
+            File.WriteAllText(Path.Combine(_rootDir, "steamapps", $"appmanifest_{id}.acf"),
+                $"\"AppState\" {{ \"appid\" \"{id}\" \"name\" \"{name}\" \"installdir\" \"{name}\" }}");
+            File.WriteAllBytes(Path.Combine(headers.FullName, $"{id}.jpg"), [1]);
+        }
+        using var vm = new MainViewModel(new FakeSteamLocator(_rootDir), new SteamLibraryScanner(),
+            supervisor, idler, new FakeProcessGuard(), artwork,
+            metadataCache: new LocalMetadataCache(Path.Combine(_rootDir, "meta.json")),
+            settingsStore: new AppSettingsStore(Path.Combine(_rootDir, "settings.json")),
+            searchDebounceMs: 0, isMacOsOverride: mac, openFolder: path => _openedFolder = path);
+        var window = new MainWindow(vm) { Width = 980, Height = 620 };
+        try
+        {
+            vm.Initialize();
+            window.Show();
+            window.UpdateLayout();
+            await test(window, vm);
+        }
+        finally
+        {
+            window.AllowRealClose();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task MainWindow_LoadsLayout_SwitchesSections_TogglesSelectMode_LowRam_AndAccents()
     {
         string settingsPath = Path.Combine(_rootDir, "settings.json");
@@ -376,7 +520,7 @@ public sealed class MainWindowAxamlTests : IDisposable
                     new AchievementState("ACH_01", "Lab Rat", "Acquire the Portal Gun", false, null, null, false, false, null),
                     new AchievementState("ACH_02", "Cupcake", "Defeat GLaDOS", false, null, null, false, false, null),
                 ],
-                []));
+                [new StatState("WINS", "Wins", StatKind.Integer, 0, 1000, 0, 0, false, false, 0, false, 10, null)]));
         }
 
         public Task<CommitStatsResult> CommitChangesAsync(uint appId, StatsCommitPayload payload, CancellationToken ct = default)

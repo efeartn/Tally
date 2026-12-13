@@ -8,24 +8,27 @@ public static class AppDataPaths
 {
     public static string GetTallyDataDirectory()
     {
-        string? localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (string.IsNullOrWhiteSpace(localAppData))
+        if (OperatingSystem.IsLinux() &&
+            Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { } xdg && Path.IsPathFullyQualified(xdg))
         {
-            string? home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            if (!string.IsNullOrWhiteSpace(home))
+            return Path.Combine(xdg, "Tally");
+        }
+
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(home))
+        {
+            if (OperatingSystem.IsMacOS())
             {
-                localAppData = OperatingSystem.IsMacOS()
-                    ? Path.Combine(home, "Library", "Application Support")
-                    : OperatingSystem.IsLinux()
-                        ? Path.Combine(home, ".local", "share")
-                        : Path.GetTempPath();
+                return Path.Combine(home, "Library", "Application Support", "Tally");
             }
-            else
+            if (OperatingSystem.IsLinux())
             {
-                localAppData = Path.GetTempPath();
+                return Path.Combine(home, ".local", "share", "Tally");
             }
         }
 
-        return Path.Combine(localAppData, "Tally");
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolderOption.DoNotVerify);
+        return Path.Combine(string.IsNullOrWhiteSpace(localAppData) ? Path.GetTempPath() : localAppData, "Tally");
     }
 }

@@ -16,6 +16,33 @@ public sealed class LocalArtworkCacheServiceTests : IDisposable
     }
 
     [Fact]
+    public void DiskCache_MeasuresAndClearsOnlyCompletedTallyArtwork()
+    {
+        using var cache = new LocalArtworkCacheService(Path.Combine(_rootDir, "cache"));
+        Assert.Equal(0, cache.GetDiskCacheSizeBytes());
+        cache.ClearDiskCache();
+
+        string headers = Directory.CreateDirectory(Path.Combine(cache.CacheDirectory, "headers")).FullName;
+        string icons = Directory.CreateDirectory(Path.Combine(cache.CacheDirectory, "icons", "440")).FullName;
+        string metadata = Path.Combine(cache.CacheDirectory, "app_metadata.json");
+        string temp = Path.Combine(headers, "440.jpg.download.tmp");
+        string steam = Directory.CreateDirectory(Path.Combine(_rootDir, "Steam", "appcache", "librarycache")).FullName;
+        string original = Path.Combine(steam, "440_header.jpg");
+        File.WriteAllBytes(original, [1]);
+        File.WriteAllText(metadata, "{}");
+        File.WriteAllBytes(temp, [1]);
+        File.WriteAllBytes(Path.Combine(headers, "440.jpg"), [1, 2]);
+        File.WriteAllBytes(Path.Combine(icons, "win.png"), [3, 4, 5]);
+
+        Assert.Equal(5, cache.GetDiskCacheSizeBytes());
+        cache.ClearDiskCache();
+        Assert.Equal(0, cache.GetDiskCacheSizeBytes());
+        Assert.True(File.Exists(temp));
+        Assert.Equal("{}", File.ReadAllText(metadata));
+        Assert.Equal(original, cache.TryGetLocalHeaderPath(440, Path.Combine(_rootDir, "Steam")));
+    }
+
+    [Fact]
     public async Task GetGameHeaderPathAsync_PrefersLocalSteamLibraryCacheBeforeHttp()
     {
         string steamDir = Path.Combine(_rootDir, "Steam");

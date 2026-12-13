@@ -40,14 +40,16 @@ public sealed class MainViewModelFeaturesTests : IDisposable
             $"\"AppState\"\n{{\n\t\"appid\"\t\"{appId}\"\n\t\"name\"\t\"{name}\"\n\t\"installdir\"\t\"{installDir}\"\n}}");
     }
 
-    private (MainViewModel Vm, FakeWorkerSupervisor Supervisor, FakeFileDialogService Dialogs, IdlerCoordinator Idler) CreateViewModel()
+    private (MainViewModel Vm, FakeWorkerSupervisor Supervisor, FakeFileDialogService Dialogs, IdlerCoordinator Idler) CreateViewModel(
+        Action? clearMemory = null, Action<string>? openFolder = null)
     {
         var locator = new FakeSteamLocator(_steamDir);
         var scanner = new SteamLibraryScanner();
         var supervisor = new FakeWorkerSupervisor();
         var idler = new IdlerCoordinator(supervisor);
         var guard = new FakeProcessGuard();
-        var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "cache"));
+        var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "cache"),
+            new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
         var metaCache = new LocalMetadataCache(Path.Combine(_rootDir, "meta.json"));
         var settingsStore = new AppSettingsStore(_settingsPath);
         var dialogs = new FakeFileDialogService();
@@ -69,10 +71,124 @@ public sealed class MainViewModelFeaturesTests : IDisposable
             fileDialogService: dialogs,
             applyAccentCallback: null,
             applyLowRamCallback: null,
-            clearImageMemoryCacheCallback: null,
+            clearImageMemoryCacheCallback: clearMemory,
+            openFolder: openFolder,
             searchDebounceMs: 0);
 
         return (vm, supervisor, dialogs, idler);
+    }
+
+    [Fact]
+    public async Task AchievementSort_PreservesSelectionAndUpdatesMatchesAfterEdits()
+    {
+        var (vm, supervisor, _, idler) = CreateViewModel();
+        await using var sessions = idler;
+        using var model = vm;
+        vm.Initialize();
+        await vm.OpenGameForManagementCommand.ExecuteAsync(440u);
+        var first = vm.FilteredAchievements[0];
+        var second = vm.FilteredAchievements[1];
+        vm.IsAchievementSelectMode = true;
+        first.IsSelectedForBatch = true;
+        vm.AchievementSort = AchievementSortKind.UnlockedFirst;
+        Assert.Equal([second, first], vm.FilteredAchievements.ToArray());
+        vm.AchievementSearchQuery = "setup";
+        Assert.Same(second, Assert.Single(vm.FilteredAchievements));
+        Assert.Equal("Showing 1 of 2", vm.AchievementMatchText);
+        vm.AchievementFilter = AchievementFilterKind.Locked;
+        Assert.Equal("Showing 0 of 2", vm.AchievementMatchText);
+        vm.AchievementSearchQuery = "";
+        Assert.Same(first, Assert.Single(vm.FilteredAchievements));
+        vm.BatchUnlockSelectedCommand.Execute(null);
+        Assert.Empty(vm.FilteredAchievements);
+        Assert.Equal(1, vm.SelectedBatchCount);
+        vm.DiscardChangesCommand.Execute(null);
+        Assert.Same(first, Assert.Single(vm.FilteredAchievements));
+        vm.AchievementFilter = AchievementFilterKind.All;
+        vm.AchievementSort = AchievementSortKind.LockedFirst;
+        Assert.Equal([first, second], vm.FilteredAchievements.ToArray());
+        first.IsAchieved = true;
+        second.IsAchieved = false;
+        Assert.Equal([second, first], vm.FilteredAchievements.ToArray());
+        vm.AchievementSort = AchievementSortKind.Default;
+        Assert.Equal([first, second], vm.FilteredAchievements.ToArray());
+        Assert.True(first.IsSelectedForBatch);
+        Assert.Empty(supervisor.CommittedPayloads);
+    }
+
+    [Fact]
+    public async Task IdlerSelectAll_RespectsFiltersActiveSessionsHiddenGamesAndExistingSelections()
+    {
+        for (uint i = 1; i <= 35; i++)
+        {
+            WriteManifest(80000 + i, $"Sample {i}", $"Sample{i}");
+        }
+        var (vm, _, _, idler) = CreateViewModel();
+        await using var sessions = idler;
+        using var model = vm;
+        vm.Initialize();
+        await idler.StartIdlingAsync(80001, "Sample 1");
+        vm.ToggleHideGameCommand.Execute(80002u);
+        vm.IdlerPickerSearchQuery = "Portal";
+        Assert.Equal("Showing 1 of 38", vm.IdlerPickerMatchText);
+        var portal = Assert.Single(vm.FilteredIdlerPickerGames);
+        vm.SelectAllVisibleIdlerGamesCommand.Execute(null);
+        Assert.True(portal.IsSelectedForIdle);
+        vm.IdlerPickerSearchQuery = "Sample";
+        Assert.Equal("Showing 34 of 38", vm.IdlerPickerMatchText);
+        vm.SelectAllVisibleIdlerGamesCommand.Execute(null);
+        vm.SelectAllVisibleIdlerGamesCommand.Execute(null);
+        Assert.Equal(31, vm.SelectedPickerCount);
+        Assert.Equal(1, vm.ActiveIdlerCount);
+        Assert.True(portal.IsSelectedForIdle);
+        Assert.All(vm.FilteredIdlerPickerGames.Where(g => !g.IsIdling).Take(30), g => Assert.True(g.IsSelectedForIdle));
+        Assert.DoesNotContain(vm.FilteredIdlerPickerGames, g => g.IsIdling && g.IsSelectedForIdle);
+        vm.ClearIdlerPickerSelectionCommand.Execute(null);
+        Assert.False(portal.IsSelectedForIdle);
+        Assert.Equal(0, vm.SelectedPickerCount);
+    }
+
+    [Fact]
+    public async Task Settings_SeparatesMemoryAndDiskAndRefreshesSizeOnReopen()
+    {
+        int cleared = 0;
+        var (vm, _, _, idler) = CreateViewModel(() => cleared++);
+        await using var sessions = idler;
+        using var model = vm;
+        await vm.OpenSettingsDrawerCommand.ExecuteAsync(null);
+        Assert.Equal("0 B", vm.DiskArtworkSizeText);
+        vm.CloseSettingsDrawerCommand.Execute(null);
+        var headers = Directory.CreateDirectory(Path.Combine(_rootDir, "cache", "headers"));
+        string path = Path.Combine(headers.FullName, "620.jpg");
+        File.WriteAllBytes(path, new byte[1024]);
+        await vm.OpenSettingsDrawerCommand.ExecuteAsync(null);
+        Assert.Equal("1 KB", vm.DiskArtworkSizeText);
+        vm.ClearImageCacheCommand.Execute(null);
+        Assert.True(File.Exists(path));
+        Assert.Equal(1, cleared);
+        await vm.ClearDiskArtworkCacheCommand.ExecuteAsync(null);
+        Assert.Equal(1, cleared);
+        Assert.False(File.Exists(path));
+        Assert.Equal("0 B", vm.DiskArtworkSizeText);
+    }
+
+    [Fact]
+    public async Task OpenAppDataFolder_UsesPlatformPathAndReportsLauncherFailure()
+    {
+        string? requested = null;
+        var (vm, _, _, idler) = CreateViewModel(openFolder: path =>
+        {
+            requested = path;
+            throw new IOException("No file manager");
+        });
+        await using var sessions = idler;
+        using var model = vm;
+        vm.OpenAppDataFolderCommand.Execute(null);
+        Assert.Equal(AppDataPaths.GetTallyDataDirectory(), requested);
+        Assert.Equal(Path.GetDirectoryName(new AppSettingsStore().SettingsFilePath), requested);
+        Assert.True(Path.IsPathFullyQualified(requested!));
+        Assert.Equal("Tally", Path.GetFileName(requested));
+        Assert.Contains("No file manager", vm.StorageStatusText);
     }
 
     [Fact]

@@ -46,13 +46,64 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
                 Timeout = TimeSpan.FromSeconds(8),
                 MaxResponseContentBufferSize = 10 * 1024 * 1024,
             };
-            string version = typeof(LocalArtworkCacheService).Assembly.GetName().Version?.ToString(3) ?? "0.5.1";
+            string version = typeof(LocalArtworkCacheService).Assembly.GetName().Version?.ToString(3) ?? "0.6.0";
             _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd($"Tally/{version} (+https://github.com/efeartn/Tally)");
             _ownsHttpClient = true;
         }
     }
 
     public string CacheDirectory { get; }
+
+    // Metadata shares the cache root. Skip links and active atomic downloads.
+    private IEnumerable<FileInfo> EnumerateArtwork()
+    {
+        var root = new DirectoryInfo(CacheDirectory);
+        if (!root.Exists || root.Attributes.HasFlag(FileAttributes.ReparsePoint))
+        {
+            yield break;
+        }
+
+        var options = new EnumerationOptions
+        {
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = false,
+        };
+        foreach (string folder in new[] { "headers", "icons" })
+        {
+            var directory = new DirectoryInfo(Path.Combine(root.FullName, folder));
+            if (!directory.Exists || directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                continue;
+            }
+
+            foreach (var file in directory.EnumerateFiles("*", options))
+            {
+                if (!file.Extension.Equals(".tmp", StringComparison.OrdinalIgnoreCase))
+                {
+                    yield return file;
+                }
+            }
+        }
+    }
+
+    public long GetDiskCacheSizeBytes() => EnumerateArtwork().Sum(file => file.Length);
+
+    public void ClearDiskCache()
+    {
+        // Continue past locked files. The drawer remeasures and reports any remainder.
+        foreach (var file in EnumerateArtwork())
+        {
+            try
+            {
+                file.Delete();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // A file may still be in use by a reader.
+            }
+        }
+    }
 
     public string? TryGetLocalHeaderPath(uint appId, string? steamInstallPath, string? headerImageAsset = null)
     {

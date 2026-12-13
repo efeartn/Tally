@@ -3,28 +3,28 @@
 
   const SHOTS = {
     library: {
-      src: "assets/screenshots/library.png",
+      src: "assets/screenshots/library.png?v=0.6.0",
       alt: "Tally Games Library Cover Grid",
       title: "Tally — Library & Favorites",
-      caption: "Cover Grid or Compact List, offline-aware playtimes, pinned favorites, and one-click idle toggles."
+      caption: "Pin favorites, check playtime, and start or stop idling from the cover grid."
     },
     achievements: {
-      src: "assets/screenshots/achievements.png",
+      src: "assets/screenshots/achievements.png?v=0.6.0",
       alt: "Tally Achievements, Select Mode & Timed Drip Unlocker",
       title: "Tally — Achievements & Select Mode",
-      caption: "Multi-select tickboxes, explicit Commit staging, JSON Backup/Restore, and randomized Timed Drip unlocking."
+      caption: "Sort by unlock status or title, filter the list, and review selected achievements before committing."
     },
     idler: {
-      src: "assets/screenshots/idler.png",
+      src: "assets/screenshots/idler.png?v=0.6.0",
       alt: "Tally Side-by-Side Multi-Game Idler & Presets",
       title: "Tally — Multi-Game Idler",
-      caption: "Up to 32 isolated concurrent sessions with live timers, custom auto-stop, and 1-click Saved Presets."
+      caption: "Use Select All to fill the remaining slots with matching games, up to 32 active sessions."
     },
     settings: {
-      src: "assets/screenshots/settings.png",
+      src: "assets/screenshots/settings.png?v=0.6.0",
       alt: "Tally Obsidian Glass Settings Drawer",
       title: "Tally — Settings & Low-RAM Mode",
-      caption: "5 live accent presets, Low-RAM & Lite Mode, system tray policy, and SHA-256 verified auto-updates."
+      caption: "Enable Low-RAM Mode, check artwork disk usage, clear either cache, or open the app data folder."
     }
   };
 
@@ -133,7 +133,7 @@
     });
   }
 
-  // Hydrate latest release tag gently (falls back silently to v0.5.2 if offline/rate-limited)
+  // Keep the version from index.html if GitHub is offline or rate-limited.
   const versionEl = document.getElementById("release-version");
   if (versionEl && typeof fetch === "function") {
     fetch("https://api.github.com/repos/efeartn/Tally/releases/latest", {

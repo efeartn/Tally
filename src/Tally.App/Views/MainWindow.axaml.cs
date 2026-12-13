@@ -191,6 +191,21 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        if (e.Key is Key.D1 or Key.D2 or Key.D3 &&
+            (e.KeyModifiers & (KeyModifiers.Shift | KeyModifiers.Alt)) == 0)
+        {
+            vm.IsSettingsDrawerOpen = false;
+            vm.IsQuickSwitcherOpen = false;
+            vm.ActiveSection = e.Key switch
+            {
+                Key.D1 => AppSection.Library,
+                Key.D2 => AppSection.Achievements,
+                _ => AppSection.Idler,
+            };
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.K)
         {
             vm.OpenQuickSwitcherCommand.Execute(null);

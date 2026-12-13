@@ -33,6 +33,14 @@ public enum AchievementFilterKind
     Hidden,
 }
 
+public enum AchievementSortKind
+{
+    Default,
+    LockedFirst,
+    UnlockedFirst,
+    Name,
+}
+
 public enum ManagerSubTabKind
 {
     Achievements,

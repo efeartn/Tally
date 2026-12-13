@@ -584,8 +584,12 @@
                                         </Border>
                                     </Grid>
 
-                                    <Grid ColumnDefinitions="*,Auto" MaxWidth="420" HorizontalAlignment="Left">
-                                        <ProgressBar Grid.Column="0" Classes="ray-progress" Width="260" Maximum="100" Value="{Binding UnlockProgressPercent}" VerticalAlignment="Center" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" MaxWidth="260" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ProgressBar Grid.Column="0" Classes="ray-progress" Maximum="100" Value="{Binding UnlockProgressPercent}" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="1" Text="{Binding AchievementSummaryText}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
@@ -620,7 +624,7 @@
 
                         <!-- Sub-Tabs & Toolbar -->
                         <Border Grid.Row="1" Classes="glass-card" Padding="12,9" Margin="0,0,0,8">
-                            <Grid ColumnDefinitions="Auto,*">
+                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" Margin="0,0,14,0">
                                     <RadioButton Classes="chip-pill" GroupName="ManagerTab"
                                                  IsChecked="{Binding ManagerSubTab, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Achievements, Mode=TwoWay}">
@@ -633,7 +637,7 @@
                                 </StackPanel>
 
                                 <!-- Achievements Controls -->
-                                <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto"
+                                <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" Margin="0,9,0,0"
                                       IsVisible="{Binding ManagerSubTab, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Achievements}">
                                     <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5">
                                         <RadioButton Classes="chip-pill" GroupName="AchFilter" Content="All"
@@ -662,7 +666,24 @@
                                         </Button>
                                     </Grid>
 
-                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="Sort" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                        <ComboBox x:Name="AchievementSortBox" Classes="ray-combo" Width="148" Padding="10,5"
+                                                  AutomationProperties.Name="Sort achievements"
+                                                  SelectedIndex="{Binding AchievementSortIndex, Mode=TwoWay}">
+                                            <ComboBoxItem Content="Default" />
+                                            <ComboBoxItem Content="Locked First" />
+                                            <ComboBoxItem Content="Unlocked First" />
+                                            <ComboBoxItem Content="A–Z" />
+                                        </ComboBox>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Grid.Column="1" ColumnDefinitions="*,Auto"
+                                      IsVisible="{Binding ManagerSubTab, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Achievements}">
+                                    <TextBlock x:Name="AchievementMatchCount" Text="{Binding AchievementMatchText}" FontSize="12"
+                                               Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                                         <ToggleButton Classes="ray-toggle"
                                                       IsChecked="{Binding RevealHiddenAchievements, Mode=TwoWay}"
                                                       ToolTip.Tip="Reveal spoiler descriptions on hidden achievements">
@@ -885,13 +906,18 @@
                                     <Border Classes="glass-card" Margin="0,0,0,7" Padding="14,10">
                                         <Grid ColumnDefinitions="*,Auto">
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3" Margin="0,0,14,0">
-                                                <Grid ColumnDefinitions="*,Auto,Auto" HorizontalAlignment="Left">
+                                                <Grid ColumnDefinitions="*,Auto,Auto,Auto" HorizontalAlignment="Left">
                                                     <TextBlock Grid.Column="0" Text="{Binding DisplayName}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                                     <Border Grid.Column="1" Background="#14FFFFFF" CornerRadius="6" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding KindLabel}" FontSize="10.5" FontFamily="{StaticResource MonoFont}" Foreground="{DynamicResource AccentTextBrush}" />
                                                     </Border>
                                                     <Border Grid.Column="2" IsVisible="{Binding IsProtected}" Background="{StaticResource WarningSubtleBrush}" BorderBrush="{StaticResource WarningBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
                                                         <TextBlock Text="Protected" FontSize="10" Foreground="{StaticResource WarningTextBrush}" />
+                                                    </Border>
+                                                    <Border Grid.Column="3" IsVisible="{Binding IsDirty}"
+                                                            Background="{DynamicResource AccentSubtleBrush}" BorderBrush="{DynamicResource AccentBorderBrush}"
+                                                            BorderThickness="1" CornerRadius="999" Padding="7,1" Margin="7,0,0,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="Pending" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}" />
                                                     </Border>
                                                 </Grid>
                                                 <StackPanel Orientation="Horizontal" Spacing="10">
@@ -1042,12 +1068,12 @@
                                                 </Border>
                                                 <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Spacing="2">
                                                     <TextBlock Text="{Binding GameName}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                                        <TextBlock Text="{Binding ElapsedText}" FontSize="12" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource SuccessTextBrush}" />
+                                                    <WrapPanel>
+                                                        <TextBlock Text="{Binding ElapsedText}" Margin="0,0,10,0" FontSize="12" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource SuccessTextBrush}" />
                                                         <TextBlock Text="{Binding RemainingText}"
                                                                    IsVisible="{Binding RemainingText, Converter={StaticResource NullToFalseConverter}}"
                                                                    FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
-                                                    </StackPanel>
+                                                    </WrapPanel>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                                     <Button Classes="ray-btn ray-ghost" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="60" Content="1h" FontSize="11" Padding="6,4" ToolTip.Tip="Set 1h auto-stop timer" />
@@ -1085,21 +1111,27 @@
                             <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
                                 <TextBlock Grid.Column="0" Text="Select Games to Idle" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                                    <Button Classes="ray-btn ray-ghost" Command="{Binding ClearIdlerPickerSelectionCommand}" Content="Clear" FontSize="12" />
+                                    <Button x:Name="SelectAllIdlerButton" Classes="ray-btn ray-ghost" Command="{Binding SelectAllVisibleIdlerGamesCommand}"
+                                            Content="Select All" FontSize="12" Padding="8,5" ToolTip.Tip="Select visible games up to the 32-game limit" />
+                                    <Button Classes="ray-btn ray-ghost" Command="{Binding ClearIdlerPickerSelectionCommand}" Content="Clear" FontSize="12" Padding="8,5" />
                                     <Button Classes="ray-btn ray-primary" Command="{Binding StartSelectedIdlerGamesCommand}" Content="{Binding StartSelectedButtonText}" />
                                 </StackPanel>
                             </Grid>
 
-                            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,0,0,10">
-                                <RadioButton Classes="chip-pill" GroupName="IdlerFilter" Content="Games"
-                                             IsChecked="{Binding IdlerPickerFilter, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Games, Mode=TwoWay}" />
-                                <RadioButton Classes="chip-pill" GroupName="IdlerFilter" Content="Installed"
-                                             IsChecked="{Binding IdlerPickerFilter, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Installed, Mode=TwoWay}" />
-                                <RadioButton Classes="chip-pill" GroupName="IdlerFilter" Content="Favorites"
-                                             IsChecked="{Binding IdlerPickerFilter, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Favorites, Mode=TwoWay}" />
-                                <RadioButton Classes="chip-pill" GroupName="IdlerFilter" Content="All"
-                                             IsChecked="{Binding IdlerPickerFilter, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=All, Mode=TwoWay}" />
-                            </StackPanel>
+                            <DockPanel Grid.Row="1" Margin="0,0,0,10">
+                                <TextBlock x:Name="IdlerPickerMatchCount" DockPanel.Dock="Right" Text="{Binding IdlerPickerMatchText}"
+                                           FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <RadioButton Classes="chip-pill" GroupName="IdlerFilter" Content="Games"
+                                                 IsChecked="{Binding IdlerPickerFilter, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Games, Mode=TwoWay}" />
+                                    <RadioButton Classes="chip-pill" GroupName="IdlerFilter" Content="Installed"
+                                                 IsChecked="{Binding IdlerPickerFilter, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Installed, Mode=TwoWay}" />
+                                    <RadioButton Classes="chip-pill" GroupName="IdlerFilter" Content="Favorites"
+                                                 IsChecked="{Binding IdlerPickerFilter, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Favorites, Mode=TwoWay}" />
+                                    <RadioButton Classes="chip-pill" GroupName="IdlerFilter" Content="All"
+                                                 IsChecked="{Binding IdlerPickerFilter, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=All, Mode=TwoWay}" />
+                                </StackPanel>
+                            </DockPanel>
 
                             <Grid Grid.Row="2" Margin="0,0,0,10" ColumnDefinitions="*,Auto">
                                 <TextBox x:Name="IdlerPickerSearchBox"
@@ -1263,7 +1295,17 @@
                                             <ToggleSwitch Grid.Column="1" Classes="ray-switch" IsChecked="{Binding LowRamMode, Mode=TwoWay}" VerticalAlignment="Center" />
                                         </Grid>
 
-                                        <Button Classes="ray-btn" Command="{Binding ClearImageCacheCommand}" HorizontalAlignment="Stretch" Content="Clear Artwork Memory Cache" />
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="Artwork on disk" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                                            <TextBlock x:Name="DiskArtworkSize" Grid.Column="1" Text="{Binding DiskArtworkSizeText}"
+                                                       FontSize="12" FontFamily="{StaticResource MonoFont}" Foreground="{DynamicResource AccentTextBrush}" />
+                                        </Grid>
+                                        <Button x:Name="ClearMemoryButton" Classes="ray-btn" Command="{Binding ClearImageCacheCommand}" HorizontalAlignment="Stretch" Content="Clear Artwork Memory Cache" />
+                                        <Button x:Name="ClearDiskButton" Classes="ray-btn" Command="{Binding ClearDiskArtworkCacheCommand}" HorizontalAlignment="Stretch" Content="Clear Disk Artwork Cache"
+                                                ToolTip.Tip="Remove downloaded headers and achievement icons from Tally. Settings and metadata are kept." />
+                                        <Button x:Name="OpenAppDataButton" Classes="ray-btn" Command="{Binding OpenAppDataFolderCommand}" HorizontalAlignment="Stretch" Content="Open AppData Folder" />
+                                        <TextBlock Text="{Binding StorageStatusText}" IsVisible="{Binding StorageStatusText, Converter={StaticResource NullToFalseConverter}}"
+                                                   FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Border>
 

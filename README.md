@@ -12,7 +12,7 @@
     <a href="https://github.com/efeartn/Tally/releases"><img src="https://img.shields.io/github/downloads/efeartn/Tally/total?style=flat-square&color=6366F1" alt="Downloads" /></a>
     <img src="https://img.shields.io/badge/Platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0EA5E9.svg?style=flat-square" alt="Platform: Windows, macOS, Linux" />
     <img src="https://img.shields.io/badge/.NET-8.0-512BD4.svg?style=flat-square" alt=".NET 8.0" />
-    <img src="https://img.shields.io/badge/Tests-91%20Passing-10B981.svg?style=flat-square" alt="Tests: 91 Passing" />
+    <img src="https://img.shields.io/badge/Tests-100%20Passing-10B981.svg?style=flat-square" alt="Tests: 100 Passing" />
   </p>
 
   <p>
@@ -45,13 +45,13 @@
       <img src="assets/screenshots/library.png" alt="Games Library Cover Grid" width="100%" />
       <br />
       <strong>Library &amp; Favorites</strong><br />
-      <sub>Cover Grid or Compact List, offline-aware playtimes, ★ pinning, local filters, and 1-click Idle toggles.</sub>
+      <sub>Pin favorites, check playtime, and start or stop idling from the cover grid.</sub>
     </td>
     <td width="50%" align="center">
       <img src="assets/screenshots/achievements.png" alt="Achievements & Stats Manager" width="100%" />
       <br />
       <strong>Achievements, Select Mode &amp; Timed Drip Unlocker</strong><br />
-      <sub>Animated multi-select tickboxes + batch bar (Unlock / Lock / Drip Selected), JSON Backup/Restore, and Commit guardrails.</sub>
+      <sub>Sort by unlock status or title, filter the list, and review selected achievements before committing.</sub>
     </td>
   </tr>
   <tr>
@@ -59,13 +59,13 @@
       <img src="assets/screenshots/idler.png" alt="Side-by-Side Multi-Game Idler" width="100%" />
       <br />
       <strong>Side-by-Side Multi-Game Idler &amp; Presets</strong><br />
-      <sub>Run up to 32 concurrent sessions with live timers, custom auto-stop, 1-click Saved Presets, and a searchable App Picker.</sub>
+      <sub>Use Select All to fill the remaining slots with matching games, up to 32 active sessions.</sub>
     </td>
     <td width="50%" align="center">
       <img src="assets/screenshots/settings.png" alt="Compact Settings Drawer" width="100%" />
       <br />
       <strong>Obsidian Glass Settings Drawer</strong><br />
-      <sub>5 live accent swatches, Low-RAM &amp; Lite Mode (disables animations/blur/shadows), close tray policy, and SHA-256 updates.</sub>
+      <sub>Enable Low-RAM Mode, check artwork disk usage, clear either cache, or open the app data folder.</sub>
     </td>
   </tr>
 </table>
@@ -131,7 +131,8 @@ sha256sum Tally-Linux-x64.AppImage
 - **Pin Favorites & Hide Clutter:** Pin games with `★` to keep favorites first in **Games** and **Idler**, hide unwanted apps locally via right-click context menus, filter by `Games` / `★ Favorites` / `Installed` / `Idling` / `All` / `Hidden`, sort by `Recent` / `A–Z` / `Hours`, and restore all anytime with **Unhide All**.
 
 ### Achievement & Stats Manager
-- **Fast Search, Filters & Reveal Hidden:** Debounced live search (`Ctrl+F`), `All` / `Locked` / `Unlocked` / `Hidden` filters, **Spoilers** toggle, unlock progress bar, 1-click achievement row toggling, and direct AppID loading.
+- Search achievements with `Ctrl+F`, filter by **Locked**, **Unlocked**, or **Hidden**, and check the match count. Sort by **Default**, **Locked First**, **Unlocked First**, or **A–Z** without losing your selections. **Spoilers** reveals hidden descriptions.
+- In **Stats**, a **Pending** badge marks valid edits for review before you commit or discard them.
 - **Select Mode (Multi-Select Tickboxes & Batch Actions):** Toggle **Select** (`Ctrl+A` to select all visible) to smoothly open tickboxes on every editable achievement row and reveal the floating batch bar (`Select Visible`, `Clear`, `Unlock Selected (N)`, `Lock Selected (N)`, `Drip Selected (N)`). Server-protected rows are automatically shielded from selection.
 - **Explicit Staging & Reliable Commits:** Toggle achievements individually or via batch edits while pending badges stay visible until you click **Commit Changes to Steam** (or **Discard**). Handles `StoreStats` / `UserAchievementStored` (`1103`) and `UserStatsStored` (`1102`) cleanly.
 - **Timed / Drip Achievement Unlocker:** Unlock selected ticked, pending, filtered, or all locked achievements gradually over configurable randomized intervals (`1–3600s`) with optional queue shuffling, live progress banner (**Pause** / **Resume** / **Stop Drip**), and automatic safety pauses if Steam closes or a game launches.
@@ -139,7 +140,7 @@ sha256sum Tally-Linux-x64.AppImage
 - **Numeric Stats Editor & Reset:** Dedicated **Stats** tab with search and schema-enforced range, increment-only, and server-protected validation, plus **Reset Stats** with explicit confirmation.
 
 ### Pure Local Multi-Game Idler
-- **Side-by-Side Split View & 1-Click Presets:** Search, filter, and multi-select games directly inside the **Idler** tab (`Start Selected (N)`), save reusable **Idler Presets** (*Card Farm*, *Night Idle*), or add any raw AppID immediately.
+- Filter the **Idler** picker and check the match count. **Select All** adds visible games in order until your selections and active sessions reach 32. Choose **Start Selected** to begin, save a preset for later, or enter an AppID directly.
 - **Up to 32 Concurrent Games & Custom Auto-Stop:** Enforces Steam's 32-app concurrent cap using isolated `--worker <AppID>` child processes guarded by a **Windows Job Object** (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`), stdin EOF monitoring, and a cross-platform `--parent-pid` watchdog (`getppid()`), with preset timers (`Off`, `30m`, `1h`, `2h`, `4h`), custom minute durations (`0–1440m`), per-session overrides, and **Stop All**.
 - **Configurable System Tray & Close Behavior:** Choose smart tray-while-idling, always minimize to tray, or always exit via **Settings** (with automatic fallback to minimizing on tray-less Linux desktop environments).
 
@@ -156,6 +157,9 @@ sha256sum Tally-Linux-x64.AppImage
 
 | Shortcut | Action |
 | --- | --- |
+| `Ctrl+1` / `⌘1` | Open Library |
+| `Ctrl+2` / `⌘2` | Open Manager |
+| `Ctrl+3` / `⌘3` | Open Idler |
 | `Ctrl+K` / `⌘K` | Open Quick Switcher (jump to any game or type a raw Steam AppID) |
 | `Ctrl+F` / `⌘F` | Focus active view's search box (`Games`, `Achievements`, `Stats`, or `Idler` Picker) |
 | `Ctrl+S` / `⌘S` | Commit staged achievement/stat edits to Steam when changes are pending |
@@ -169,6 +173,8 @@ sha256sum Tally-Linux-x64.AppImage
 ---
 
 ## Data, Network & Privacy
+
+Use **Settings → Open AppData Folder** to find your files. Settings also shows how much disk space Tally's artwork uses. **Clear Artwork Memory Cache** releases cached images from memory. **Clear Disk Artwork Cache** removes downloaded headers and icons while preserving settings, metadata, and Steam's own files. Tally can download missing artwork again as you browse.
 
 Tally runs locally on your machine with **zero telemetry, zero analytics, and zero Steam authentication**. Per-user configuration and artwork caches follow native OS conventions (`%LocalAppData%\Tally` on Windows, `~/Library/Application Support/Tally` on macOS, `$XDG_DATA_HOME/Tally` or `~/.local/share/Tally` on Linux):
 
@@ -275,12 +281,12 @@ On startup (after ~1.2 seconds, non-blocking) or when you click **Check for Upda
 - **Windows 10 / 11 (x64)**, **macOS 12+ (`arm64` / `x64`)**, or **Linux (`x64` / `arm64`)**
 - **.NET 8 SDK** (`8.0.x`)
 - **Inno Setup 6** (Windows only, optional; required to compile `Tally-Setup-win-x64.exe`)
-- **Steam Desktop Client** installed locally (runtime only; all 90 unit, headless Avalonia, ABI & integration tests run cleanly without Steam)
+- **Steam Desktop Client** installed locally for runtime use. The test suite runs without Steam.
 
 ### Commands
 
 ```powershell
-# Restore, build Release, and run the 90-test QA suite (Windows / macOS / Linux)
+# Restore, build Release, and run the test suite (Windows / macOS / Linux)
 dotnet restore Tally.sln
 dotnet build Tally.sln -c Release --no-restore
 dotnet test Tally.sln -c Release --no-build --verbosity normal

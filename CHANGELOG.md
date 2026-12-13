@@ -6,6 +6,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.6.0] - 2026-12-13
+
+### Added
+- Press `Ctrl+1`, `Ctrl+2`, or `Ctrl+3` to open Library, Manager, or Idler. On macOS, you can also use `Cmd`. Update, reset, and drip dialogs block these shortcuts.
+- Sort achievements by **Locked First**, **Unlocked First**, or **A–Z**. **Default** restores the game's original order. Sorting and filtering keep your Select Mode choices.
+- See how many achievements or picker games match your filters. Edited stats show a **Pending** badge until you commit or discard them.
+- Use **Select All** in Idler to fill the remaining slots with visible games. Existing selections and active sessions count toward the 32-game limit.
+- Open Tally's app data folder from Settings, check artwork disk usage, and clear downloaded headers and icons separately from the memory cache.
+
+### Fixed
+- **Clear Artwork Memory Cache** now leaves downloaded artwork on disk. Both cache actions preserve Steam's library files and Tally's settings and metadata.
+- The progress bar and active session timers fit narrow windows without overlapping nearby controls.
+
+### Changed
+- Refreshed the README and website screenshots and social preview with the trophy icon and updated controls.
+
+---
+
 ## [0.5.2] - 2026-12-12
 
 Visual & polish release introducing **Tally's new Minimalist Obsidian Trophy logo** alongside targeted keyboard, modal, tray, and UI contrast bugfixes across Windows, macOS, and Linux.
@@ -150,6 +168,7 @@ Initial public open-source release of **Tally** (**GNU GPLv3**).
 - **Achievement & Stats Manager:** Search, filters, Reveal Hidden, Unlock All / Lock All / Reset Stats, dirty-state staging with Commit/Discard, numeric stat editor, and `Ctrl+K` quick switcher.
 - **Multi-Game Idler & Safety Guard:** Idle up to 32 apps concurrently with live elapsed timers, auto-stop timers, System Tray controls, running-game/VAC guard, and automated CI + GitHub Release pipeline.
 
+[0.6.0]: https://github.com/efeartn/Tally/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/efeartn/Tally/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/efeartn/Tally/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/efeartn/Tally/compare/v0.4.0...v0.5.0
