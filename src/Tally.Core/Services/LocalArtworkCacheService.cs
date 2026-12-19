@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using System.Buffers;
 using System.Globalization;
 using System.Net.Http;
 using Tally.Core.Abstractions;
@@ -20,9 +20,16 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
         ? StringComparison.Ordinal
         : StringComparison.OrdinalIgnoreCase;
 
+    private const int LockStripeCount = 64;
+
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _keyLocks = new(PathComparer);
+    private readonly SemaphoreSlim[] _stripedLocks = Enumerable.Range(0, LockStripeCount)
+        .Select(_ => new SemaphoreSlim(1, 1))
+        .ToArray();
+
+    private SemaphoreSlim GetStripeLock(string key) =>
+        _stripedLocks[(uint)PathComparer.GetHashCode(key) % LockStripeCount];
 
     public LocalArtworkCacheService(string? cacheDirectory = null, HttpMessageHandler? messageHandler = null)
     {
@@ -46,7 +53,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
                 Timeout = TimeSpan.FromSeconds(8),
                 MaxResponseContentBufferSize = 10 * 1024 * 1024,
             };
-            string version = typeof(LocalArtworkCacheService).Assembly.GetName().Version?.ToString(3) ?? "0.6.0";
+            string version = typeof(LocalArtworkCacheService).Assembly.GetName().Version?.ToString(3) ?? "0.6.1";
             _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd($"Tally/{version} (+https://github.com/efeartn/Tally)");
             _ownsHttpClient = true;
         }
@@ -87,7 +94,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
         }
     }
 
-    public long GetDiskCacheSizeBytes() => EnumerateArtwork().Sum(file => file.Length);
+    public long GetDiskCacheSizeBytes() => EnumerateArtwork().Sum(TryGetFileLength);
 
     public void ClearDiskCache()
     {
@@ -102,6 +109,60 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
             {
                 // A file may still be in use by a reader.
             }
+        }
+
+        PruneEmptyDirectories(Path.Combine(CacheDirectory, "icons"));
+    }
+
+    private static long TryGetFileLength(FileInfo file)
+    {
+        try
+        {
+            return file.Length;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
+
+    private static void PruneEmptyDirectories(string rootPath)
+    {
+        try
+        {
+            var root = new DirectoryInfo(rootPath);
+            if (!root.Exists || root.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                return;
+            }
+
+            var dirs = root.EnumerateDirectories("*", new EnumerationOptions
+            {
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true,
+            })
+            .OrderByDescending(d => d.FullName.Length)
+            .ToList();
+
+            foreach (var dir in dirs)
+            {
+                try
+                {
+                    if (!dir.EnumerateFileSystemInfos().Any())
+                    {
+                        dir.Delete();
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Skip non-empty or locked directories.
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Ignore transient directory traversal errors.
         }
     }
 
@@ -239,7 +300,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
         string appStr = appId.ToString(CultureInfo.InvariantCulture);
         string destPath = Path.Combine(CacheDirectory, "headers", $"{appStr}.jpg");
 
-        var keyLock = _keyLocks.GetOrAdd(destPath, _ => new SemaphoreSlim(1, 1));
+        var keyLock = GetStripeLock(destPath);
         await keyLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -310,7 +371,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
             return destPath;
         }
 
-        var keyLock = _keyLocks.GetOrAdd(destPath, _ => new SemaphoreSlim(1, 1));
+        var keyLock = GetStripeLock(destPath);
         await keyLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -362,27 +423,36 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
 
             await using var remoteStream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
             using var ms = new MemoryStream();
-            byte[] buffer = new byte[16384];
-            int total = 0;
-            int read;
-            while ((read = await remoteStream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+            byte[] buffer = ArrayPool<byte>.Shared.Rent(16384);
+            try
             {
-                total += read;
-                if (total > MaxImageBytes)
+                int total = 0;
+                int read;
+                while ((read = await remoteStream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
                 {
-                    return false;
+                    total += read;
+                    if (total > MaxImageBytes)
+                    {
+                        return false;
+                    }
+                    ms.Write(buffer, 0, read);
                 }
-                ms.Write(buffer, 0, read);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
             }
 
-            byte[] bytes = ms.ToArray();
-            if (!LooksLikeSupportedImage(bytes))
+            if (!ms.TryGetBuffer(out ArraySegment<byte> segment) || !LooksLikeSupportedImage(segment.AsSpan()))
             {
                 return false;
             }
 
             EnsureDirectory(destinationPath);
-            await File.WriteAllBytesAsync(tempPath, bytes, ct).ConfigureAwait(false);
+            await using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 16384, useAsync: true))
+            {
+                await fs.WriteAsync(segment.AsMemory(), ct).ConfigureAwait(false);
+            }
             File.Move(tempPath, destinationPath, overwrite: true);
             return true;
         }
@@ -410,7 +480,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
         }
     }
 
-    private static bool LooksLikeSupportedImage(byte[] data)
+    private static bool LooksLikeSupportedImage(ReadOnlySpan<byte> data)
     {
         if (data.Length < 4)
         {
@@ -461,10 +531,9 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
         {
             _httpClient.Dispose();
         }
-        foreach (var sem in _keyLocks.Values)
+        foreach (var sem in _stripedLocks)
         {
             sem.Dispose();
         }
-        _keyLocks.Clear();
     }
 }

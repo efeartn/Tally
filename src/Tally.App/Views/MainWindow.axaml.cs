@@ -191,15 +191,15 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (e.Key is Key.D1 or Key.D2 or Key.D3 &&
+        if (e.Key is Key.D1 or Key.D2 or Key.D3 or Key.NumPad1 or Key.NumPad2 or Key.NumPad3 &&
             (e.KeyModifiers & (KeyModifiers.Shift | KeyModifiers.Alt)) == 0)
         {
             vm.IsSettingsDrawerOpen = false;
             vm.IsQuickSwitcherOpen = false;
             vm.ActiveSection = e.Key switch
             {
-                Key.D1 => AppSection.Library,
-                Key.D2 => AppSection.Achievements,
+                Key.D1 or Key.NumPad1 => AppSection.Library,
+                Key.D2 or Key.NumPad2 => AppSection.Achievements,
                 _ => AppSection.Idler,
             };
             e.Handled = true;
@@ -457,6 +457,14 @@ public sealed partial class MainWindow : Window
         if (sender is Control { DataContext: GameItemViewModel game })
         {
             ViewModel?.ToggleIdleGameCommand.Execute(game.AppId);
+        }
+    }
+
+    private void OnGameContextStoreClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: GameItemViewModel game })
+        {
+            ViewModel?.OpenSteamStorePageCommand.Execute(game.AppId);
         }
     }
 

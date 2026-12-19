@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.6.1] - 2026-12-19
+
+Performance, reliability, and UX polish release following the **v0.6.0** review — introducing batched collection updates, indexed game lookups, pooled/striped artwork downloads, persisted achievement sorting, and Store/NumPad conveniences across Windows, macOS, and Linux.
+
+### Optimized
+- **Batched UI Collection Updates (`BulkObservableCollection<T>`):** Replaced per-item `Clear()` + `Add()` loops across Library, Achievements, Stats, Idler, and Quick Switcher collections with single `Reset` notifications to cut layout thrashing during filtering and sorting.
+- **O(1) Game Index & Zero-Alloc Timer/Poll Hot Paths (`MainViewModel`):** Added `_gamesByAppId` and cached `_gameModelsSnapshot` so `TickIdlerTimersAsync`, `SyncIdlerSessions`, and `PollEnvironmentAsync`/`Sync` eliminate per-second dictionary allocations and repeated full-library scans.
+- **Bounded Striped Locks & Pooled Artwork Downloads (`LocalArtworkCacheService`):** Replaced the unbounded per-path `ConcurrentDictionary<string, SemaphoreSlim>` with a fixed 64-slot striped lock array, pooled read buffers via `ArrayPool<byte>.Shared`, wrote directly to async `FileStream` from `MemoryStream.TryGetBuffer`, and switched `LooksLikeSupportedImage` to `ReadOnlySpan<byte>`.
+
+### Fixed
+- **Artwork Cache Hardening & Reset Consistency:** Guarded `GetDiskCacheSizeBytes()` against files vanishing mid-enumeration (`TryGetFileLength`), pruned empty `cache/icons/<appId>` directories during `ClearDiskCache()` (still preserving `.tmp` files and `app_metadata.json`), cleared `BitmapImageCache._failedPaths` on disk cache clear (`ClearAllFailedPaths`), added `_disposed` checks and `CultureInfo.InvariantCulture` KB/MB formatting in `UpdateDiskArtworkSizeAsync`, and fixed singular/plural copy in `ApplyLibraryFilter`.
+
+### Added
+- **Persisted Achievement Sort (`AppSettings`):** `AchievementSort` now persists across restarts via backward-compatible `AppSettings.AchievementSort` (default `"Default"`).
+- **Stats Match Counter, Store Link & NumPad Shortcuts:** Added `StatsMatchText` (`StatsMatchCount`) on the Stats toolbar, **Open Steam Store Page** (`OpenSteamStorePageCommand`) in Library Grid and Compact List context menus, `Ctrl/Cmd+NumPad1/2/3` section switching alongside `D1/D2/D3`, and expanded automated test coverage to **104 passing tests**.
+
 ## [0.6.0] - 2026-12-13
 
 ### Added
@@ -168,6 +184,7 @@ Initial public open-source release of **Tally** (**GNU GPLv3**).
 - **Achievement & Stats Manager:** Search, filters, Reveal Hidden, Unlock All / Lock All / Reset Stats, dirty-state staging with Commit/Discard, numeric stat editor, and `Ctrl+K` quick switcher.
 - **Multi-Game Idler & Safety Guard:** Idle up to 32 apps concurrently with live elapsed timers, auto-stop timers, System Tray controls, running-game/VAC guard, and automated CI + GitHub Release pipeline.
 
+[0.6.1]: https://github.com/efeartn/Tally/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/efeartn/Tally/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/efeartn/Tally/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/efeartn/Tally/compare/v0.5.0...v0.5.1

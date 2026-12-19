@@ -341,7 +341,9 @@
                                                     <ContextMenu>
                                                         <MenuItem Header="Manage Achievements" Click="OnGameContextManageClick" />
                                                         <MenuItem Header="{Binding IdleToggleMenuHeader}" Click="OnGameContextIdleClick" />
+                                                        <MenuItem Header="Open Steam Store Page" Click="OnGameContextStoreClick" />
                                                         <MenuItem Header="{Binding FavoriteMenuHeader}" Click="OnGameContextFavoriteClick" />
+                                                        <Separator />
                                                         <MenuItem Header="{Binding HideMenuHeader}" Click="OnGameContextHideClick" />
                                                     </ContextMenu>
                                                 </Border.ContextMenu>
@@ -467,7 +469,9 @@
                                         <ContextMenu>
                                             <MenuItem Header="Manage Achievements" Click="OnGameContextManageClick" />
                                             <MenuItem Header="{Binding IdleToggleMenuHeader}" Click="OnGameContextIdleClick" />
+                                            <MenuItem Header="Open Steam Store Page" Click="OnGameContextStoreClick" />
                                             <MenuItem Header="{Binding FavoriteMenuHeader}" Click="OnGameContextFavoriteClick" />
+                                            <Separator />
                                             <MenuItem Header="{Binding HideMenuHeader}" Click="OnGameContextHideClick" />
                                         </ContextMenu>
                                     </Border.ContextMenu>
@@ -716,7 +720,7 @@
                                 </Grid>
 
                                 <!-- Stats Controls -->
-                                <Grid Grid.Column="1" ColumnDefinitions="*,Auto"
+                                <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto"
                                       IsVisible="{Binding ManagerSubTab, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Stats}">
                                     <Grid Grid.Column="0" Margin="0,0,10,0" ColumnDefinitions="*,Auto">
                                         <TextBox x:Name="StatsSearchBox"
@@ -733,7 +737,10 @@
                                             <Path Classes="icon" Data="{StaticResource Icon.Close}" Stroke="{StaticResource TextSecondaryBrush}" Width="11" Height="11" />
                                         </Button>
                                     </Grid>
-                                    <Button Grid.Column="1" Classes="ray-btn ray-danger" Command="{Binding RequestResetStatsCommand}">
+                                    <TextBlock x:Name="StatsMatchCount" Grid.Column="1" Text="{Binding StatsMatchText}"
+                                               FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <Button Grid.Column="2" Classes="ray-btn ray-danger" Command="{Binding RequestResetStatsCommand}">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <Path Classes="icon" Data="{StaticResource Icon.Trash}" Stroke="{Binding $parent[Button].Foreground}" Width="13" Height="13" />
                                             <TextBlock Text="Reset Stats" FontSize="12" Foreground="{Binding $parent[Button].Foreground}" />

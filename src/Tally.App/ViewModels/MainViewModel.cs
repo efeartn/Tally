@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Tally.App.Converters;
 using Tally.App.Themes;
 using Tally.Core.Abstractions;
 using Tally.Core.Library;
@@ -36,10 +37,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly Action<bool>? _applyLowRamCallback;
     private readonly Action? _clearImageMemoryCacheCallback;
     private readonly Action<string> _openFolder;
+    private readonly Action<string> _openExternal;
     private readonly int _searchDebounceMs;
     private readonly AchievementSessionEditor _sessionEditor = new();
 
     private readonly List<GameItemViewModel> _allGames = [];
+    private readonly Dictionary<uint, GameItemViewModel> _gamesByAppId = [];
+    private IReadOnlyList<SteamGame> _gameModelsSnapshot = [];
     private readonly List<AchievementItemViewModel> _allAchievements = [];
     private readonly List<StatItemViewModel> _allStats = [];
     private readonly HashSet<uint> _favoriteAppIds = [];
@@ -89,7 +93,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Action? clearImageMemoryCacheCallback = null,
         int searchDebounceMs = 120,
         bool? isMacOsOverride = null,
-        Action<string>? openFolder = null)
+        Action<string>? openFolder = null,
+        Action<string>? openExternal = null)
     {
         _steamLocator = steamLocator ?? throw new ArgumentNullException(nameof(steamLocator));
         _libraryScanner = libraryScanner ?? throw new ArgumentNullException(nameof(libraryScanner));
@@ -109,6 +114,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _applyLowRamCallback = applyLowRamCallback;
         _clearImageMemoryCacheCallback = clearImageMemoryCacheCallback;
         _openFolder = openFolder ?? (path => OpenExternal(Directory.CreateDirectory(path).FullName));
+        _openExternal = openExternal ?? OpenExternal;
         _searchDebounceMs = Math.Max(0, searchDebounceMs);
         IsMacOsPlatform = isMacOsOverride ?? OperatingSystem.IsMacOS();
 
@@ -118,6 +124,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _selectedAccentPreset = ThemeAccentManager.NormalizePreset(_settings.AccentPreset);
         _lowRamMode = _settings.LowRamMode;
         _closeBehavior = _settings.CloseBehavior;
+        if (Enum.TryParse<AchievementSortKind>(_settings.AchievementSort, ignoreCase: true, out var savedSort))
+        {
+            _achievementSort = savedSort;
+        }
 
         if (_settings.FavoriteAppIds is not null)
         {
@@ -187,14 +197,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string InstallModeBadge { get; }
     public IReadOnlyList<AccentPresetInfo> AccentPresets => ThemeAccentManager.Presets;
 
-    public ObservableCollection<GameItemViewModel> FilteredGames { get; } = [];
-    public ObservableCollection<GameRowGroup> FilteredGameRows { get; } = [];
-    public ObservableCollection<GameItemViewModel> FilteredIdlerPickerGames { get; } = [];
+    public BulkObservableCollection<GameItemViewModel> FilteredGames { get; } = [];
+    public BulkObservableCollection<GameRowGroup> FilteredGameRows { get; } = [];
+    public BulkObservableCollection<GameItemViewModel> FilteredIdlerPickerGames { get; } = [];
     public ObservableCollection<IdlerPresetViewModel> SavedIdlerPresets { get; } = [];
-    public ObservableCollection<AchievementItemViewModel> FilteredAchievements { get; } = [];
-    public ObservableCollection<StatItemViewModel> FilteredStats { get; } = [];
-    public ObservableCollection<IdlerSessionViewModel> ActiveIdlerSessions { get; } = [];
-    public ObservableCollection<QuickSwitcherItem> QuickSwitcherResults { get; } = [];
+    public BulkObservableCollection<AchievementItemViewModel> FilteredAchievements { get; } = [];
+    public BulkObservableCollection<StatItemViewModel> FilteredStats { get; } = [];
+    public BulkObservableCollection<IdlerSessionViewModel> ActiveIdlerSessions { get; } = [];
+    public BulkObservableCollection<QuickSwitcherItem> QuickSwitcherResults { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowManagerFooter))]
@@ -347,6 +357,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     public string AchievementMatchText => $"Showing {FilteredAchievements.Count} of {_allAchievements.Count}";
+    public string StatsMatchText => $"Showing {FilteredStats.Count} of {_allStats.Count}";
 
     [ObservableProperty]
     private string _idlerPickerMatchText = "Showing 0 of 0";
@@ -701,7 +712,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             var modelsSnapshot = includeProcessScan
-                ? _allGames.Select(g => g.Model).ToList()
+                ? _gameModelsSnapshot
                 : null;
 
             var (status, check) = await Task.Run(() =>
@@ -753,7 +764,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         var status = _steamLocator.GetClientStatus();
         RunningGameCheckResult? check = includeProcessScan
-            ? _processGuard.CheckRunningGames(_allGames.Select(g => g.Model).ToList(), _workerSupervisor.IsWorkerPid)
+            ? _processGuard.CheckRunningGames(_gameModelsSnapshot, _workerSupervisor.IsWorkerPid)
             : null;
         ApplyEnvironmentResults(status, check);
     }
@@ -800,14 +811,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         foreach (var session in ActiveIdlerSessions)
         {
             session.UpdateTimers(now);
-        }
-
-        var sessionById = ActiveIdlerSessions.ToDictionary(s => s.AppId, s => s.ElapsedText);
-        foreach (var game in _allGames)
-        {
-            if (sessionById.TryGetValue(game.AppId, out string? elapsed))
+            if (_gamesByAppId.TryGetValue(session.AppId, out var game))
             {
-                game.IdleElapsedText = elapsed;
+                game.IdleElapsedText = session.ElapsedText;
             }
         }
 
@@ -1271,8 +1277,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _favoriteAppIds.Remove(appId);
         }
 
-        var vm = _allGames.FirstOrDefault(g => g.AppId == appId);
-        if (vm is not null)
+        if (_gamesByAppId.TryGetValue(appId, out var vm))
         {
             vm.IsFavorite = isFav;
         }
@@ -1297,8 +1302,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _hiddenAppIds.Remove(appId);
         }
 
-        var vm = _allGames.FirstOrDefault(g => g.AppId == appId);
-        if (vm is not null)
+        if (_gamesByAppId.TryGetValue(appId, out var vm))
         {
             vm.IsHidden = isHidden;
             if (isHidden && vm.IsSelectedForIdle)
@@ -1374,6 +1378,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _allGames.Add(vm);
         }
 
+        RebuildGamesIndex();
         UpdateLibrarySummaryText(installation is not null);
         UpdatePickerSelectionSummary();
         ApplyLibraryFilter();
@@ -1460,6 +1465,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         SelectedGameTitle = selectedMeta.Name;
                     }
 
+                    RebuildGamesIndex();
                     UpdateLibrarySummaryText(hasSteamInstall: _steamInstallPath is not null);
                     ApplyLibraryFilter();
                     ApplyIdlerPickerFilter();
@@ -1570,7 +1576,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             StatsSearchQuery = string.Empty;
         }
 
-        var existingGame = _allGames.FirstOrDefault(g => g.AppId == appId);
+        _gamesByAppId.TryGetValue(appId, out var existingGame);
         _knownMetadata.TryGetValue(appId, out var cachedMeta);
         string? headerAssetHint = existingGame?.HeaderImageAsset ?? cachedMeta?.HeaderImageAsset;
         SelectedGameAppId = appId;
@@ -1619,7 +1625,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _allAchievements.Clear();
             _allStats.Clear();
             ApplyAchievementFilter();
-            FilteredStats.Clear();
+            ApplyStatsFilter();
             UnlockedAchievementCount = 0;
             TotalAchievementCount = 0;
             TotalStatCount = 0;
@@ -2579,8 +2585,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 break;
             }
 
-            string gameName = _allGames.FirstOrDefault(g => g.AppId == appId)?.Name
-                ?? (_knownMetadata.TryGetValue(appId, out var meta) && !string.IsNullOrWhiteSpace(meta.Name)
+            string gameName = _gamesByAppId.TryGetValue(appId, out var gameVm)
+                ? gameVm.Name
+                : (_knownMetadata.TryGetValue(appId, out var meta) && !string.IsNullOrWhiteSpace(meta.Name)
                     ? meta.Name!
                     : $"App {appId}");
 
@@ -2664,6 +2671,24 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void OpenSteamStorePage(uint appId)
+    {
+        if (appId == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _openExternal($"https://store.steampowered.com/app/{appId}/");
+        }
+        catch (Exception ex)
+        {
+            ErrorBannerText = $"Could not open Steam Store page: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
     private void OpenAppDataFolder()
     {
         try
@@ -2696,11 +2721,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 }
                 return _artworkCache.GetDiskCacheSizeBytes();
             });
+            if (_disposed)
+            {
+                return;
+            }
+            if (clear)
+            {
+                BitmapImageCache.ClearAllFailedPaths();
+            }
             DiskArtworkSizeText = bytes switch
             {
-                < 1024 => $"{bytes} B",
-                < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
-                _ => $"{bytes / (1024.0 * 1024):0.#} MB",
+                < 1024 => string.Create(CultureInfo.InvariantCulture, $"{bytes} B"),
+                < 1024 * 1024 => string.Create(CultureInfo.InvariantCulture, $"{bytes / 1024.0:0.#} KB"),
+                _ => string.Create(CultureInfo.InvariantCulture, $"{bytes / (1024.0 * 1024):0.#} MB"),
             };
             if (clear)
             {
@@ -2711,12 +2744,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            DiskArtworkSizeText = "Unavailable";
-            StorageStatusText = $"Could not access the artwork cache: {ex.Message}";
+            if (!_disposed)
+            {
+                DiskArtworkSizeText = "Unavailable";
+                StorageStatusText = $"Could not access the artwork cache: {ex.Message}";
+            }
         }
         finally
         {
-            IsMeasuringArtwork = false;
+            if (!_disposed)
+            {
+                IsMeasuringArtwork = false;
+            }
         }
     }
 
@@ -2868,6 +2907,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IdlerPresets = SavedIdlerPresets.Count == 0
                 ? null
                 : SavedIdlerPresets.Select(p => new IdlerPreset(p.Name, p.AppIds, p.AutoStopMinutes)).ToList(),
+            AchievementSort = AchievementSort.ToString(),
         };
         _settingsStore.Save(_settings);
     }
@@ -2889,7 +2929,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         DebounceFilter(ref _statsDebounceCts, value, ApplyStatsFilter);
 
     partial void OnAchievementFilterChanged(AchievementFilterKind value) => ApplyAchievementFilter();
-    partial void OnAchievementSortChanged(AchievementSortKind value) => ApplyAchievementFilter();
+    partial void OnAchievementSortChanged(AchievementSortKind value)
+    {
+        ApplyAchievementFilter();
+        PersistSettings();
+    }
     partial void OnQuickSwitcherQueryChanged(string value) => UpdateQuickSwitcherResults();
 
     private void DebounceFilter(ref CancellationTokenSource? cts, string query, Action applyFilter)
@@ -3200,11 +3244,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _ => matching,
         };
 
-        FilteredGames.Clear();
-        foreach (var item in ordered)
-        {
-            FilteredGames.Add(item);
-        }
+        FilteredGames.ReplaceAll(ordered);
 
         if (string.IsNullOrEmpty(query) && LibraryFilter == LibraryFilterKind.Games)
         {
@@ -3214,8 +3254,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             int visibleLibraryTotal = Math.Max(0, _allGames.Count - _hiddenAppIds.Count);
             LibraryFilterStatusText = LibraryFilter == LibraryFilterKind.Hidden
-                ? $"{FilteredGames.Count} hidden app(s)"
-                : $"Showing {FilteredGames.Count} of {visibleLibraryTotal} games";
+                ? Plural(FilteredGames.Count, "hidden app", "hidden apps")
+                : $"Showing {FilteredGames.Count} of {Plural(visibleLibraryTotal, "game", "games")}";
         }
 
         IsHiddenFilterEmpty = LibraryFilter == LibraryFilterKind.Hidden && FilteredGames.Count == 0;
@@ -3277,13 +3317,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             matching.Add(game);
         }
 
-        FilteredIdlerPickerGames.Clear();
-        foreach (var item in matching
+        FilteredIdlerPickerGames.ReplaceAll(matching
             .OrderByDescending(g => g.IsFavorite)
-            .ThenBy(g => g.IsIdling))
-        {
-            FilteredIdlerPickerGames.Add(item);
-        }
+            .ThenBy(g => g.IsIdling));
 
         HasFilteredIdlerPickerEmpty = FilteredIdlerPickerGames.Count == 0;
         IdlerPickerMatchText = $"Showing {matching.Count} of {total}";
@@ -3301,8 +3337,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void RebuildGameRows()
     {
-        FilteredGameRows.Clear();
         int cols = Math.Max(1, GridColumns);
+        var rows = new List<GameRowGroup>((FilteredGames.Count + cols - 1) / cols);
         for (int i = 0; i < FilteredGames.Count; i += cols)
         {
             int count = Math.Min(cols, FilteredGames.Count - i);
@@ -3311,8 +3347,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 slice.Add(FilteredGames[i + j]);
             }
-            FilteredGameRows.Add(new GameRowGroup(slice));
+            rows.Add(new GameRowGroup(slice));
         }
+        FilteredGameRows.ReplaceAll(rows);
     }
 
     private void ApplyAchievementFilter()
@@ -3343,11 +3380,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _ => matches,
         };
 
-        FilteredAchievements.Clear();
-        foreach (var ach in ordered)
-        {
-            FilteredAchievements.Add(ach);
-        }
+        FilteredAchievements.ReplaceAll(ordered);
 
         OnPropertyChanged(nameof(AchievementMatchText));
         HasFilteredAchievementsEmpty = _allAchievements.Count > 0 && FilteredAchievements.Count == 0;
@@ -3356,7 +3389,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ApplyStatsFilter()
     {
         string query = StatsSearchQuery.Trim();
-        FilteredStats.Clear();
+        var matches = new List<StatItemViewModel>(_allStats.Count);
 
         foreach (var stat in _allStats)
         {
@@ -3367,16 +3400,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 continue;
             }
 
-            FilteredStats.Add(stat);
+            matches.Add(stat);
         }
 
+        FilteredStats.ReplaceAll(matches);
+        OnPropertyChanged(nameof(StatsMatchText));
         HasFilteredStatsEmpty = _allStats.Count > 0 && FilteredStats.Count == 0;
     }
 
     private void UpdateQuickSwitcherResults()
     {
         string query = QuickSwitcherQuery.Trim();
-        QuickSwitcherResults.Clear();
+        var results = new List<QuickSwitcherItem>(13);
 
         IEnumerable<GameItemViewModel> pool = string.IsNullOrEmpty(query)
             ? _allGames.Where(g => g.IsStandardGame && (g.IsInstalled || g.IsOwned)).Take(12)
@@ -3387,7 +3422,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         foreach (var game in pool)
         {
-            QuickSwitcherResults.Add(new QuickSwitcherItem(
+            results.Add(new QuickSwitcherItem(
                 AppId: game.AppId,
                 Title: game.Name,
                 Subtitle: $"AppID {game.AppId} · {(game.IsInstalled ? "Installed" : game.PlaytimeText)}",
@@ -3397,9 +3432,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         if (uint.TryParse(query, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint parsedAppId) &&
             parsedAppId > 0 &&
-            QuickSwitcherResults.All(r => r.AppId != parsedAppId))
+            results.All(r => r.AppId != parsedAppId))
         {
-            QuickSwitcherResults.Insert(0, new QuickSwitcherItem(
+            results.Insert(0, new QuickSwitcherItem(
                 AppId: parsedAppId,
                 Title: $"Load AppID {parsedAppId}",
                 Subtitle: "Open directly by Steam AppID",
@@ -3407,8 +3442,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 IsIdling: _idlerCoordinator.IsIdling(parsedAppId)));
         }
 
+        QuickSwitcherResults.ReplaceAll(results);
         SelectedQuickSwitcherIndex = QuickSwitcherResults.Count > 0 ? 0 : -1;
         OnPropertyChanged(nameof(HasQuickSwitcherEmpty));
+    }
+
+    private void RebuildGamesIndex()
+    {
+        _gamesByAppId.Clear();
+        var models = new List<SteamGame>(_allGames.Count);
+        foreach (var game in _allGames)
+        {
+            _gamesByAppId[game.AppId] = game;
+            models.Add(game.Model);
+        }
+        _gameModelsSnapshot = models;
     }
 
     private void OnIdlerSessionsChanged(object? sender, EventArgs e) =>
@@ -3417,21 +3465,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void SyncIdlerSessions()
     {
         var active = _idlerCoordinator.GetActiveSessions();
-        ActiveIdlerSessions.Clear();
+        var sessionVms = new List<IdlerSessionViewModel>(active.Count);
         DateTimeOffset now = _timeProvider.UtcNow;
 
         foreach (var session in active)
         {
-            var matchedGame = _allGames.FirstOrDefault(g => g.AppId == session.AppId);
+            _gamesByAppId.TryGetValue(session.AppId, out var matchedGame);
             var vm = new IdlerSessionViewModel(session, (id, dur) => _idlerCoordinator.UpdateAutoStopTimer(id, dur))
             {
                 HeaderImagePath = matchedGame?.HeaderImagePath
                     ?? _artworkCache.TryGetLocalHeaderPath(session.AppId, _steamInstallPath, matchedGame?.HeaderImageAsset),
             };
             vm.UpdateTimers(now);
-            ActiveIdlerSessions.Add(vm);
+            sessionVms.Add(vm);
             _ = LoadSessionHeaderAsync(vm, matchedGame);
         }
+
+        ActiveIdlerSessions.ReplaceAll(sessionVms);
 
         ActiveIdlerCount = ActiveIdlerSessions.Count;
         IsSelectedGameIdling = SelectedGameAppId > 0 && _idlerCoordinator.IsIdling(SelectedGameAppId);
@@ -3629,7 +3679,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         var ver = asm.GetName().Version;
-        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.6.0";
+        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.6.1";
     }
 
     private static string Plural(int count, string singular, string plural) =>

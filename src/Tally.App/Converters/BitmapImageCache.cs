@@ -94,6 +94,12 @@ public sealed class BitmapImageCache
         Icons.Clear();
     }
 
+    public static void ClearAllFailedPaths()
+    {
+        Headers.ClearFailedPaths();
+        Icons.ClearFailedPaths();
+    }
+
     public void Configure(int maxEntries, int decodePixelWidth)
         => Configure(maxEntries, decodePixelWidth, _lowRamMode);
 
@@ -203,6 +209,14 @@ public sealed class BitmapImageCache
             _lru.AddFirst(node);
             _map[fullPath] = node;
             return loaded;
+        }
+    }
+
+    public void ClearFailedPaths()
+    {
+        lock (_gate)
+        {
+            _failedPaths.Clear();
         }
     }
 

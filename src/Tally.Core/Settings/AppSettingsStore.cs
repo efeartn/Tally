@@ -23,7 +23,8 @@ public sealed record AppSettings(
     CloseBehaviorKind CloseBehavior = CloseBehaviorKind.SmartTrayWhenIdling,
     IReadOnlyList<uint>? FavoriteAppIds = null,
     IReadOnlyList<uint>? HiddenAppIds = null,
-    IReadOnlyList<IdlerPreset>? IdlerPresets = null);
+    IReadOnlyList<IdlerPreset>? IdlerPresets = null,
+    string AchievementSort = "Default");
 
 /// <summary>
 /// Lightweight local JSON settings persisted under the per-user Tally data directory.

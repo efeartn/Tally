@@ -37,9 +37,28 @@ public sealed class LocalArtworkCacheServiceTests : IDisposable
         Assert.Equal(5, cache.GetDiskCacheSizeBytes());
         cache.ClearDiskCache();
         Assert.Equal(0, cache.GetDiskCacheSizeBytes());
+        Assert.False(Directory.Exists(icons));
         Assert.True(File.Exists(temp));
         Assert.Equal("{}", File.ReadAllText(metadata));
         Assert.Equal(original, cache.TryGetLocalHeaderPath(440, Path.Combine(_rootDir, "Steam")));
+    }
+
+    [Fact]
+    public async Task GetAchievementIconPathAsync_ConcurrentRequests_DeduplicateViaStripedLocks()
+    {
+        byte[] pngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(pngBytes),
+        });
+        using var cache = new LocalArtworkCacheService(Path.Combine(_rootDir, "concurrent_cache"), handler);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 8)
+            .Select(_ => cache.GetAchievementIconPathAsync(440, "badge.png")));
+
+        Assert.All(results, path => Assert.NotNull(path));
+        Assert.Equal(1, handler.RequestCount);
+        Assert.Equal(pngBytes, await File.ReadAllBytesAsync(results[0]!));
     }
 
     [Fact]

@@ -63,6 +63,12 @@ public sealed class MainWindowAxamlTests : IDisposable
                 Assert.Equal(AppSection.Idler, vm.ActiveSection);
                 Assert.True(Press(Key.D1, primary));
                 Assert.Equal(AppSection.Library, vm.ActiveSection);
+                Assert.True(Press(Key.NumPad2, primary));
+                Assert.Equal(AppSection.Achievements, vm.ActiveSection);
+                Assert.True(Press(Key.NumPad3, primary));
+                Assert.Equal(AppSection.Idler, vm.ActiveSection);
+                Assert.True(Press(Key.NumPad1, primary));
+                Assert.Equal(AppSection.Library, vm.ActiveSection);
                 return Task.CompletedTask;
             }, mac);
         }
@@ -85,6 +91,12 @@ public sealed class MainWindowAxamlTests : IDisposable
             window.FindControl<TextBox>("AchievementSearchBox")!.Text = "Lab";
             Assert.Equal("Showing 1 of 2", window.FindControl<TextBlock>("AchievementMatchCount")!.Text);
             vm.ManagerSubTab = ManagerSubTabKind.Stats;
+            window.UpdateLayout();
+            Assert.Equal("Showing 1 of 1", window.FindControl<TextBlock>("StatsMatchCount")!.Text);
+            window.FindControl<TextBox>("StatsSearchBox")!.Text = "no-such-stat";
+            Assert.Equal("Showing 0 of 1", window.FindControl<TextBlock>("StatsMatchCount")!.Text);
+            window.FindControl<TextBox>("StatsSearchBox")!.Text = "";
+            Assert.Equal("Showing 1 of 1", window.FindControl<TextBlock>("StatsMatchCount")!.Text);
             window.UpdateLayout();
             var badge = Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Pending");
             var input = Assert.Single(window.GetVisualDescendants().OfType<TextBox>(), t => t.DataContext is StatItemViewModel);

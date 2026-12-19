@@ -41,7 +41,7 @@ public sealed class MainViewModelFeaturesTests : IDisposable
     }
 
     private (MainViewModel Vm, FakeWorkerSupervisor Supervisor, FakeFileDialogService Dialogs, IdlerCoordinator Idler) CreateViewModel(
-        Action? clearMemory = null, Action<string>? openFolder = null)
+        Action? clearMemory = null, Action<string>? openFolder = null, Action<string>? openExternal = null)
     {
         var locator = new FakeSteamLocator(_steamDir);
         var scanner = new SteamLibraryScanner();
@@ -73,9 +73,83 @@ public sealed class MainViewModelFeaturesTests : IDisposable
             applyLowRamCallback: null,
             clearImageMemoryCacheCallback: clearMemory,
             openFolder: openFolder,
+            openExternal: openExternal,
             searchDebounceMs: 0);
 
         return (vm, supervisor, dialogs, idler);
+    }
+
+    [Fact]
+    public void BulkObservableCollection_ReplaceAll_EmitsSingleResetAndUpdatesItems()
+    {
+        var collection = new BulkObservableCollection<int>();
+        collection.Add(1);
+        collection.Add(2);
+
+        int resetCount = 0;
+        int otherCount = 0;
+        collection.CollectionChanged += (_, e) =>
+        {
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
+            {
+                resetCount++;
+            }
+            else
+            {
+                otherCount++;
+            }
+        };
+
+        collection.ReplaceAll([10, 20, 30, 40]);
+
+        Assert.Equal([10, 20, 30, 40], collection.ToArray());
+        Assert.Equal(1, resetCount);
+        Assert.Equal(0, otherCount);
+    }
+
+    [Fact]
+    public async Task AchievementSort_PersistsAcrossRestarts()
+    {
+        var (vm1, _, _, idler1) = CreateViewModel();
+        await using (idler1)
+        using (vm1)
+        {
+            vm1.Initialize();
+            vm1.AchievementSort = AchievementSortKind.Name;
+        }
+
+        var (vm2, _, _, idler2) = CreateViewModel();
+        await using (idler2)
+        using (vm2)
+        {
+            Assert.Equal(AchievementSortKind.Name, vm2.AchievementSort);
+            Assert.Equal((int)AchievementSortKind.Name, vm2.AchievementSortIndex);
+        }
+    }
+
+    [Fact]
+    public async Task StatsMatchText_AndOpenSteamStorePage_AndIndexedIdlerTick_WorkCleanly()
+    {
+        string? openedUrl = null;
+        var (vm, _, _, idler) = CreateViewModel(openExternal: url => openedUrl = url);
+        await using var sessions = idler;
+        using var model = vm;
+        vm.Initialize();
+
+        vm.OpenSteamStorePageCommand.Execute(620u);
+        Assert.Equal("https://store.steampowered.com/app/620/", openedUrl);
+
+        await vm.OpenGameForManagementCommand.ExecuteAsync(440u);
+        Assert.Equal("Showing 1 of 1", vm.StatsMatchText);
+        vm.StatsSearchQuery = "nonexistent";
+        Assert.Equal("Showing 0 of 1", vm.StatsMatchText);
+        vm.StatsSearchQuery = "";
+        Assert.Equal("Showing 1 of 1", vm.StatsMatchText);
+
+        await idler.StartIdlingAsync(440, "Team Fortress 2");
+        await vm.TickIdlerTimersAsync();
+        var tf2 = Assert.Single(vm.FilteredGames, g => g.AppId == 440u);
+        Assert.False(string.IsNullOrWhiteSpace(tf2.IdleElapsedText));
     }
 
     [Fact]
