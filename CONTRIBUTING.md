@@ -6,10 +6,10 @@ Thank you for helping improve **Tally**! Every contribution must preserve Tally'
 
 ## Prerequisites
 
-- **Windows 10 / 11 (x64)**
+- **Windows, macOS, or Linux**
 - **.NET 8 SDK** (`8.0.x`)
-- **Steam Desktop Client** installed locally *(only required for runtime verification; unit tests run headlessly without Steam)*
-- **Inno Setup 6** *(optional; only needed to compile `Tally-Setup-win-x64.exe`)*
+- **Steam desktop client** for manual runtime checks only. Automated tests use temporary local libraries, fake workers, and stub HTTP handlers.
+- **Inno Setup 6** *(optional on Windows, only needed to compile `Tally-Setup-win-x64.exe`)*
 
 ---
 
@@ -27,6 +27,8 @@ dotnet test Tally.sln -c Release --no-build --verbosity normal
 ```
 
 ---
+
+For website changes, run `node --test scripts/site.test.mjs` with Node.js 18 or later. The checks compare downloads with the release workflow and check local assets.
 
 ## Architecture & Coding Rules
 

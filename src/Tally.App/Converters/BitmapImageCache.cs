@@ -34,6 +34,7 @@ public sealed class BitmapImageCache
     private int _maxEntries;
     private int _decodePixelWidth;
     private bool _lowRamMode;
+    private int _generation;
 
     public BitmapImageCache(int maxEntries, int decodePixelWidth)
     {
@@ -117,6 +118,7 @@ public sealed class BitmapImageCache
 
             if (widthChanged)
             {
+                _generation++;
                 _map.Clear();
                 _lru.Clear();
                 _failedPaths.Clear();
@@ -129,6 +131,23 @@ public sealed class BitmapImageCache
                 _map.Remove(oldest.Value.Key);
             }
         }
+    }
+
+    // UI fast path for normalized file paths. Never touch the filesystem here.
+    internal Bitmap? GetCached(string path)
+    {
+        lock (_gate)
+        {
+            return TouchEntry(path);
+        }
+    }
+
+    private Bitmap? TouchEntry(string path)
+    {
+        if (!_map.TryGetValue(path, out var node)) return null;
+        _lru.Remove(node);
+        _lru.AddFirst(node);
+        return node.Value.Image;
     }
 
     public Bitmap? GetOrLoad(string? filePath)
@@ -150,6 +169,7 @@ public sealed class BitmapImageCache
 
         int decodeWidth;
         bool lowRam;
+        int generation;
         lock (_gate)
         {
             if (_failedPaths.Contains(fullPath))
@@ -157,15 +177,10 @@ public sealed class BitmapImageCache
                 return null;
             }
 
-            if (_map.TryGetValue(fullPath, out LinkedListNode<CacheEntry>? existing))
-            {
-                _lru.Remove(existing);
-                _lru.AddFirst(existing);
-                return existing.Value.Image;
-            }
-
+            if (TouchEntry(fullPath) is { } hit) return hit;
             decodeWidth = _decodePixelWidth;
             lowRam = _lowRamMode;
+            generation = _generation;
         }
 
         if (!File.Exists(fullPath))
@@ -178,6 +193,7 @@ public sealed class BitmapImageCache
         {
             lock (_gate)
             {
+                if (generation != _generation || _map.ContainsKey(fullPath)) return null;
                 if (_failedPaths.Count >= MaxFailedPathEntries)
                 {
                     _failedPaths.Clear();
@@ -190,12 +206,14 @@ public sealed class BitmapImageCache
 
         lock (_gate)
         {
-            if (_map.TryGetValue(fullPath, out LinkedListNode<CacheEntry>? raceWinner))
+            // Clear or a mode switch may have occurred during decoding. The requesting
+            // control can still display this bitmap, but it must not refill the new cache.
+            if (generation != _generation) return loaded;
+            _failedPaths.Remove(fullPath);
+            if (TouchEntry(fullPath) is { } winner)
             {
-                _lru.Remove(raceWinner);
-                _lru.AddFirst(raceWinner);
                 loaded.Dispose();
-                return raceWinner.Value.Image;
+                return winner;
             }
 
             while (_lru.Count >= _maxEntries && _lru.Last is { } oldest)
@@ -224,6 +242,7 @@ public sealed class BitmapImageCache
     {
         lock (_gate)
         {
+            _generation++;
             _map.Clear();
             _lru.Clear();
             _failedPaths.Clear();

@@ -33,8 +33,8 @@ public sealed class LocalMetadataCache
 
         try
         {
-            string json = File.ReadAllText(CacheFilePath);
-            var list = JsonSerializer.Deserialize<List<SteamAppMetadata>>(json, JsonOptions);
+            using var stream = File.OpenRead(CacheFilePath);
+            var list = JsonSerializer.Deserialize<List<SteamAppMetadata>>(stream, JsonOptions);
             if (list is null)
             {
                 return new Dictionary<uint, SteamAppMetadata>();
@@ -43,7 +43,7 @@ public sealed class LocalMetadataCache
             var map = new Dictionary<uint, SteamAppMetadata>(list.Count);
             foreach (var item in list)
             {
-                if (item.AppId > 0)
+                if (item is { AppId: > 0 })
                 {
                     map[item.AppId] = item;
                 }
@@ -56,7 +56,7 @@ public sealed class LocalMetadataCache
         }
     }
 
-    public void Save(IReadOnlyDictionary<uint, SteamAppMetadata> metadata)
+    public void Save(IReadOnlyDictionary<uint, SteamAppMetadata> metadata, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(metadata);
         string? tempPath = null;
@@ -69,8 +69,15 @@ public sealed class LocalMetadataCache
             }
 
             tempPath = CacheFilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            string json = JsonSerializer.Serialize(metadata.Values.OrderBy(m => m.AppId).ToList(), JsonOptions);
-            File.WriteAllText(tempPath, json);
+            using (var stream = File.Create(tempPath))
+            {
+                JsonSerializer.Serialize(stream, metadata.Values.OrderBy(m => m.AppId), JsonOptions);
+            }
+            if (ct.IsCancellationRequested)
+            {
+                File.Delete(tempPath);
+                return;
+            }
             File.Move(tempPath, CacheFilePath, overwrite: true);
         }
         catch

@@ -93,7 +93,7 @@ public sealed partial class App : Application
             },
             fileDialogService: fileDialogService,
             applyAccentCallback: preset => ThemeAccentManager.ApplyAccent(preset, Resources),
-            applyLowRamCallback: ApplyLowRamModeToApp,
+            applyLowRamCallback: BitmapImageCache.ApplyLowRamMode,
             clearImageMemoryCacheCallback: () =>
             {
                 BitmapImageCache.Headers.Clear();
@@ -107,7 +107,6 @@ public sealed partial class App : Application
         _mainViewModel.ExitForUpdateRequested += (_, _) => Dispatcher.UIThread.Post(ExitApplication);
 
         _mainWindow = new MainWindow(_mainViewModel);
-        _mainWindow.ApplyLowRamMode(_mainViewModel.LowRamMode);
         desktop.MainWindow = _mainWindow;
 
         _mainViewModel.MinimizeToTrayRequested += (_, _) => MinimizeToTray(showNotification: true);
@@ -129,8 +128,6 @@ public sealed partial class App : Application
             }
         });
         _trayService.ExitRequested += (_, _) => Dispatcher.UIThread.Post(ExitApplication);
-
-        _mainViewModel.Initialize();
 
         _environmentTimer = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) =>
         {
@@ -160,6 +157,7 @@ public sealed partial class App : Application
         });
 
         _mainWindow.Show();
+        _ = _mainViewModel.InitializeAsync();
         _ = Task.Run(async () =>
         {
             await Task.Delay(TimeSpan.FromSeconds(1.8)).ConfigureAwait(false);
@@ -168,19 +166,6 @@ public sealed partial class App : Application
                 await _mainViewModel.CheckForUpdatesOnStartupAsync().ConfigureAwait(false);
             }
         });
-    }
-
-    private void ApplyLowRamModeToApp(bool lowRamMode)
-    {
-        BitmapImageCache.ApplyLowRamMode(lowRamMode);
-        if (Dispatcher.UIThread.CheckAccess())
-        {
-            _mainWindow?.ApplyLowRamMode(lowRamMode);
-        }
-        else
-        {
-            Dispatcher.UIThread.Post(() => _mainWindow?.ApplyLowRamMode(lowRamMode));
-        }
     }
 
     private void OnMainViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)

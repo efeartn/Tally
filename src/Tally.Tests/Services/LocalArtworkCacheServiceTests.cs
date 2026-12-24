@@ -208,6 +208,49 @@ public sealed class LocalArtworkCacheServiceTests : IDisposable
         }
     }
 
+    [Fact]
+    public void ClearDiskCache_DoesNotPruneDirectoriesThroughLinkedCacheRoot()
+    {
+        var target = Directory.CreateDirectory(Path.Combine(_rootDir, "other"));
+        var empty = Directory.CreateDirectory(Path.Combine(target.FullName, "icons", "440"));
+        string link = Path.Combine(_rootDir, "cache-link");
+        try
+        {
+            Directory.CreateSymbolicLink(link, target.FullName);
+        }
+        catch (Exception ex) when (OperatingSystem.IsWindows() && ex is UnauthorizedAccessException or IOException)
+        {
+            // Windows can require Developer Mode for unprivileged symlinks.
+            return;
+        }
+        using var cache = new LocalArtworkCacheService(link);
+        cache.ClearDiskCache();
+        Assert.True(Directory.Exists(empty.FullName));
+    }
+
+    [Fact]
+    public async Task Dispose_DuringDownload_DoesNotDisposeTheLockUnderItsCaller()
+    {
+        var handler = new WaitingHandler();
+        var cache = new LocalArtworkCacheService(_rootDir, handler);
+        var pending = cache.GetAchievementIconPathAsync(440, "icon");
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cache.Dispose();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+    }
+
+    private sealed class WaitingHandler : HttpMessageHandler
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Started.SetResult();
+            await Task.Delay(TimeSpan.FromSeconds(10), ct);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+    }
+
     public void Dispose()
     {
         try

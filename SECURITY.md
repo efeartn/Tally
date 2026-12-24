@@ -6,18 +6,13 @@
 
 - **Pure Local & Zero-Login:** Tally never asks for, reads, transmits, or stores Steam passwords, 2FA codes, session cookies, or Steam Web API keys.
 - **Zero Bundled Proprietary Binaries:** No Valve executables or DLLs (`steamclient64.dll`, `steamclient.dll`, etc.) are bundled or committed. Tally dynamically locates and loads the user's already-installed Steam client library at runtime.
-- **Isolated Process Execution:** Every game worker runs in a dedicated `--worker <AppID>` child process assigned to a Windows Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`), terminating immediately if the parent process exits or crashes.
+- **Isolated Process Execution:** Tally runs each game in a separate `--worker <AppID>` process. Workers monitor their parent and standard input. On Windows, a Job Object also stops workers when its handle closes.
 - **Verified Auto-Updater:** In-app update checks enforce `https://` download and checksum URLs and strictly verify `SHA-256` against `SHA256SUMS.txt` before launching the Setup installer or performing an atomic `File.Replace` self-swap (with UTF-8 BOM, parameterized PowerShell arguments to prevent path/quote injection).
-- **Local Artwork Validation:** Downloaded Steam CDN cover art and achievement icons are magic-byte verified (JPEG, PNG, GIF, or WebP) before persisting under `%LocalAppData%\Tally\cache`.
+- **Local Artwork Validation:** Downloaded Steam CDN cover art and achievement icons are magic-byte verified (JPEG, PNG, GIF, or WebP) before persisting in the [per-user cache](README.md#local-data-and-network-access).
 
 ## Supported Versions
 
 Security fixes are released for the latest `0.x` minor release only.
-
-| Version | Supported |
-| --- | --- |
-| `0.2.x` | Yes |
-| `< 0.2.0` | No — please update to the latest release |
 
 ## Reporting a Vulnerability
 

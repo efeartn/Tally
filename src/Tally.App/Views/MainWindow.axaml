@@ -365,7 +365,7 @@
                                                                        TextAlignment="Center"
                                                                        TextWrapping="Wrap"
                                                                        MaxLines="2" />
-                                                            <Image Source="{Binding HeaderImagePath, Converter={StaticResource FilePathToBitmapConverter}}"
+                                                            <views:ArtworkImage FilePath="{Binding HeaderImagePath}"
                                                                    Stretch="UniformToFill" />
 
                                                             <!-- Smooth gradient scrim for crisp chip legibility -->
@@ -477,7 +477,7 @@
                                     </Border.ContextMenu>
                                     <Grid ColumnDefinitions="80,*,Auto,Auto">
                                         <Border Grid.Column="0" Height="38" CornerRadius="7" Background="{StaticResource ArtPlaceholderBrush}" ClipToBounds="True">
-                                            <Image Source="{Binding HeaderImagePath, Converter={StaticResource FilePathToBitmapConverter}}" Stretch="UniformToFill" />
+                                            <views:ArtworkImage FilePath="{Binding HeaderImagePath}" Stretch="UniformToFill" />
                                         </Border>
                                         <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Spacing="2">
                                             <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left">
@@ -574,7 +574,7 @@
                                 </Button>
 
                                 <Border Grid.Column="1" Width="136" Height="62" CornerRadius="8" Background="{StaticResource ArtPlaceholderBrush}" ClipToBounds="True" Margin="0,0,14,0">
-                                    <Image Source="{Binding SelectedGameHeaderPath, Converter={StaticResource FilePathToBitmapConverter}}" Stretch="UniformToFill" />
+                                    <views:ArtworkImage FilePath="{Binding SelectedGameHeaderPath}" Stretch="UniformToFill" />
                                 </Border>
 
                                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="6" Margin="0,0,16,0">
@@ -829,7 +829,7 @@
                                                             BorderThickness="1"
                                                             ClipToBounds="True"
                                                             Margin="0,0,12,0">
-                                                        <Image Source="{Binding CurrentIconPath, Converter={StaticResource FilePathToBitmapConverter}, ConverterParameter=icon}"
+                                                        <views:ArtworkImage IsIcon="True" FilePath="{Binding CurrentIconPath}"
                                                                Stretch="UniformToFill" />
                                                     </Border>
 
@@ -1071,7 +1071,7 @@
                                         <Border Classes="glass-card" Margin="0,0,0,8" Padding="12,10">
                                             <Grid ColumnDefinitions="76,*,Auto">
                                                 <Border Grid.Column="0" Height="36" CornerRadius="7" Background="{StaticResource ArtPlaceholderBrush}" ClipToBounds="True">
-                                                    <Image Source="{Binding HeaderImagePath, Converter={StaticResource FilePathToBitmapConverter}}" Stretch="UniformToFill" />
+                                                    <views:ArtworkImage FilePath="{Binding HeaderImagePath}" Stretch="UniformToFill" />
                                                 </Border>
                                                 <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Spacing="2">
                                                     <TextBlock Text="{Binding GameName}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
@@ -1168,7 +1168,7 @@
                                                               CommandParameter="{Binding .}"
                                                               Margin="0,0,10,0" VerticalAlignment="Center" />
                                                     <Border Grid.Column="1" Height="32" CornerRadius="6" Background="{StaticResource ArtPlaceholderBrush}" ClipToBounds="True">
-                                                        <Image Source="{Binding HeaderImagePath, Converter={StaticResource FilePathToBitmapConverter}}" Stretch="UniformToFill" />
+                                                        <views:ArtworkImage FilePath="{Binding HeaderImagePath}" Stretch="UniformToFill" />
                                                     </Border>
                                                     <StackPanel Grid.Column="2" Margin="10,0" VerticalAlignment="Center" Spacing="1">
                                                         <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" />

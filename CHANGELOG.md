@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.7.0] - 2026-12-24
+
+Tally now opens its window before scanning the Steam library. Search and navigation stay available while games and covers load.
+
+### Improved
+- Scan local Steam files and load cached metadata in the background. Refreshes preserve your search, favorites, and Idler selections.
+- Load local covers in batches, prioritize the first screen, and decode visible images off the UI thread. Low-RAM & Lite Mode keeps its smaller caches and reduced effects.
+- Skip redundant metadata writes and list refreshes when Steam returns unchanged information.
+- Find downloads, setup instructions, and troubleshooting tips more easily on the redesigned website and GitHub README.
+
+### Fixed
+- Prevented another account’s playtime from appearing when the active account has no local configuration.
+- Fixed stale artwork on recycled rows and outdated results after refreshing, switching games, or closing Tally.
+- Improved detection of mixed-case Steam filenames on case-sensitive filesystems and corrected filtered library counts.
+- Made startup tolerant of null preset and metadata entries. Clearing artwork now leaves directories behind a linked cache root untouched.
+
 ## [0.6.1] - 2026-12-19
 
 Performance, reliability, and UX polish release following the **v0.6.0** review — introducing batched collection updates, indexed game lookups, pooled/striped artwork downloads, persisted achievement sorting, and Store/NumPad conveniences across Windows, macOS, and Linux.
@@ -184,6 +200,7 @@ Initial public open-source release of **Tally** (**GNU GPLv3**).
 - **Achievement & Stats Manager:** Search, filters, Reveal Hidden, Unlock All / Lock All / Reset Stats, dirty-state staging with Commit/Discard, numeric stat editor, and `Ctrl+K` quick switcher.
 - **Multi-Game Idler & Safety Guard:** Idle up to 32 apps concurrently with live elapsed timers, auto-stop timers, System Tray controls, running-game/VAC guard, and automated CI + GitHub Release pipeline.
 
+[0.7.0]: https://github.com/efeartn/Tally/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/efeartn/Tally/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/efeartn/Tally/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/efeartn/Tally/compare/v0.5.1...v0.5.2

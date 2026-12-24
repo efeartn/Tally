@@ -23,7 +23,6 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
     private const int LockStripeCount = 64;
 
     private readonly HttpClient _httpClient;
-    private readonly bool _ownsHttpClient;
     private readonly SemaphoreSlim[] _stripedLocks = Enumerable.Range(0, LockStripeCount)
         .Select(_ => new SemaphoreSlim(1, 1))
         .ToArray();
@@ -37,25 +36,13 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
             ? Path.Combine(AppDataPaths.GetTallyDataDirectory(), "cache")
             : cacheDirectory;
 
-        if (messageHandler is not null)
+        _httpClient = messageHandler is null ? new HttpClient() : new HttpClient(messageHandler, disposeHandler: false);
+        _httpClient.Timeout = TimeSpan.FromSeconds(8);
+        _httpClient.MaxResponseContentBufferSize = MaxImageBytes;
+        if (messageHandler is null)
         {
-            _httpClient = new HttpClient(messageHandler, disposeHandler: false)
-            {
-                Timeout = TimeSpan.FromSeconds(8),
-                MaxResponseContentBufferSize = 10 * 1024 * 1024,
-            };
-            _ownsHttpClient = true;
-        }
-        else
-        {
-            _httpClient = new HttpClient
-            {
-                Timeout = TimeSpan.FromSeconds(8),
-                MaxResponseContentBufferSize = 10 * 1024 * 1024,
-            };
-            string version = typeof(LocalArtworkCacheService).Assembly.GetName().Version?.ToString(3) ?? "0.6.1";
+            string version = typeof(LocalArtworkCacheService).Assembly.GetName().Version?.ToString(3) ?? "0.7.0";
             _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd($"Tally/{version} (+https://github.com/efeartn/Tally)");
-            _ownsHttpClient = true;
         }
     }
 
@@ -111,7 +98,11 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
             }
         }
 
-        PruneEmptyDirectories(Path.Combine(CacheDirectory, "icons"));
+        var root = new DirectoryInfo(CacheDirectory);
+        if (root.Exists && !root.Attributes.HasFlag(FileAttributes.ReparsePoint))
+        {
+            PruneEmptyDirectories(Path.Combine(root.FullName, "icons"));
+        }
     }
 
     private static long TryGetFileLength(FileInfo file)
@@ -181,8 +172,9 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
             string libCache = Path.Combine(steamInstallPath, "appcache", "librarycache");
             string appLibCacheDir = Path.Combine(libCache, appStr);
 
+            bool hasAppDirectory = Directory.Exists(appLibCacheDir);
             // 1a. Exact hashed subpath reported by Steam (e.g. "162664aa.../header.jpg")
-            if (!string.IsNullOrWhiteSpace(headerImageAsset) && Directory.Exists(appLibCacheDir))
+            if (!string.IsNullOrWhiteSpace(headerImageAsset) && hasAppDirectory)
             {
                 string? exactHashedPath = TryResolveSafeSubpath(appLibCacheDir, headerImageAsset);
                 if (exactHashedPath is not null && TryIsNonEmptyFile(exactHashedPath))
@@ -192,13 +184,13 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
             }
 
             // 1b. Flat local librarycache files
-            string[] localCandidates =
+            string[] localCandidates = hasAppDirectory ?
             [
                 Path.Combine(appLibCacheDir, "header.jpg"),
                 Path.Combine(libCache, $"{appStr}_header.jpg"),
                 Path.Combine(appLibCacheDir, "library_header.jpg"),
                 Path.Combine(appLibCacheDir, "capsule_616x353.jpg"),
-            ];
+            ] : [Path.Combine(libCache, $"{appStr}_header.jpg")];
 
             foreach (string candidate in localCandidates)
             {
@@ -209,7 +201,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
             }
 
             // 1c. Immediate hashed subdirectories inside librarycache/<appId>/<hash>/{header,library_header}.jpg
-            if (Directory.Exists(appLibCacheDir))
+            if (hasAppDirectory)
             {
                 try
                 {
@@ -472,7 +464,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
     {
         try
         {
-            return File.Exists(path) && new FileInfo(path).Length > 0;
+            return new FileInfo(path) is { Exists: true, Length: > 0 };
         }
         catch
         {
@@ -527,13 +519,8 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
 
     public void Dispose()
     {
-        if (_ownsHttpClient)
-        {
-            _httpClient.Dispose();
-        }
-        foreach (var sem in _stripedLocks)
-        {
-            sem.Dispose();
-        }
+        _httpClient.Dispose();
+        // Pending downloads still release their stripe in finally. These managed-only locks
+        // never expose AvailableWaitHandle and must not be disposed under active callers.
     }
 }

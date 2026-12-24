@@ -62,25 +62,6 @@ public sealed class EnumEqualsConverter : IValueConverter
     }
 }
 
-public sealed class FilePathToBitmapConverter : IValueConverter
-{
-    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-    {
-        if (value is not string path || string.IsNullOrWhiteSpace(path))
-        {
-            return null;
-        }
-
-        bool isIcon = string.Equals(parameter as string, "icon", StringComparison.OrdinalIgnoreCase);
-        return isIcon
-            ? BitmapImageCache.Icons.GetOrLoad(path)
-            : BitmapImageCache.Headers.GetOrLoad(path);
-    }
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
-        => BindingOperations.DoNothing;
-}
-
 public sealed class EqualsMultiConverter : IMultiValueConverter
 {
     public object Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)

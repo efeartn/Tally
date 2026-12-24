@@ -114,7 +114,7 @@ public sealed class MainViewModelFeaturesTests : IDisposable
         await using (idler1)
         using (vm1)
         {
-            vm1.Initialize();
+            await vm1.InitializeAsync();
             vm1.AchievementSort = AchievementSortKind.Name;
         }
 
@@ -134,7 +134,7 @@ public sealed class MainViewModelFeaturesTests : IDisposable
         var (vm, _, _, idler) = CreateViewModel(openExternal: url => openedUrl = url);
         await using var sessions = idler;
         using var model = vm;
-        vm.Initialize();
+        await vm.InitializeAsync();
 
         vm.OpenSteamStorePageCommand.Execute(620u);
         Assert.Equal("https://store.steampowered.com/app/620/", openedUrl);
@@ -158,7 +158,7 @@ public sealed class MainViewModelFeaturesTests : IDisposable
         var (vm, supervisor, _, idler) = CreateViewModel();
         await using var sessions = idler;
         using var model = vm;
-        vm.Initialize();
+        await vm.InitializeAsync();
         await vm.OpenGameForManagementCommand.ExecuteAsync(440u);
         var first = vm.FilteredAchievements[0];
         var second = vm.FilteredAchievements[1];
@@ -200,7 +200,7 @@ public sealed class MainViewModelFeaturesTests : IDisposable
         var (vm, _, _, idler) = CreateViewModel();
         await using var sessions = idler;
         using var model = vm;
-        vm.Initialize();
+        await vm.InitializeAsync();
         await idler.StartIdlingAsync(80001, "Sample 1");
         vm.ToggleHideGameCommand.Execute(80002u);
         vm.IdlerPickerSearchQuery = "Portal";
@@ -271,7 +271,7 @@ public sealed class MainViewModelFeaturesTests : IDisposable
         var (vm, _, _, idler) = CreateViewModel();
         try
         {
-            vm.Initialize();
+            await vm.InitializeAsync();
             Assert.Equal(4, vm.FilteredGames.Count);
 
             // Pin Half-Life 2 (220) to top & hide Batman (208650)
@@ -302,6 +302,10 @@ public sealed class MainViewModelFeaturesTests : IDisposable
             var persisted = new AppSettingsStore(_settingsPath).Load();
             Assert.Equal([220u], persisted.FavoriteAppIds);
             Assert.Null(persisted.HiddenAppIds);
+
+            vm.ToggleHideGameCommand.Execute(999999u);
+            vm.LibraryFilter = LibraryFilterKind.Installed;
+            Assert.Equal("Showing 4 of 4 games", vm.LibraryFilterStatusText);
         }
         finally
         {
@@ -316,7 +320,7 @@ public sealed class MainViewModelFeaturesTests : IDisposable
         var (vm, _, _, idler) = CreateViewModel();
         try
         {
-            vm.Initialize();
+            await vm.InitializeAsync();
             Assert.Equal(4, vm.FilteredIdlerPickerGames.Count);
 
             // Custom auto-stop validation & apply
@@ -369,7 +373,7 @@ public sealed class MainViewModelFeaturesTests : IDisposable
         var (vm, supervisor, dialogs, idler) = CreateViewModel();
         try
         {
-            vm.Initialize();
+            await vm.InitializeAsync();
             await vm.OpenGameForManagementCommand.ExecuteAsync(440u);
             Assert.True(vm.HasSelectedGame);
             Assert.Equal(2, vm.TotalAchievementCount);
@@ -436,7 +440,7 @@ public sealed class MainViewModelFeaturesTests : IDisposable
         var locator = new FakeSteamLocator(_steamDir);
         var supervisor = new FakeWorkerSupervisor();
         var idler = new IdlerCoordinator(supervisor);
-        var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "cache"));
+        using var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "cache"), new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
         var vm = new MainViewModel(
             locator,
             new SteamLibraryScanner(),
@@ -444,6 +448,7 @@ public sealed class MainViewModelFeaturesTests : IDisposable
             idler,
             new FakeProcessGuard(),
             artwork,
+            metadataCache: new LocalMetadataCache(Path.Combine(_rootDir, "meta.json")),
             settingsStore: new AppSettingsStore(_settingsPath),
             dispatchToUi: action => action(),
             applyAccentCallback: preset => appliedAccent = preset,
@@ -481,7 +486,7 @@ public sealed class MainViewModelFeaturesTests : IDisposable
         var (vm, _, _, idler) = CreateViewModel();
         try
         {
-            vm.Initialize();
+            await vm.InitializeAsync();
             await vm.OpenGameForManagementCommand.ExecuteAsync(440u);
 
             Assert.False(vm.IsAchievementSelectMode);
@@ -548,7 +553,7 @@ public sealed class MainViewModelFeaturesTests : IDisposable
         var locator = new FakeSteamLocator(_steamDir);
         var supervisor = new FakeWorkerSupervisor();
         var idler = new IdlerCoordinator(supervisor);
-        var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "cache"));
+        using var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "cache"), new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
         var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent("""{"tag_name":"v0.0.1","html_url":"https://github.com/efeartn/Tally/releases","body":"","assets":[]}""", System.Text.Encoding.UTF8, "application/json"),
@@ -567,6 +572,7 @@ public sealed class MainViewModelFeaturesTests : IDisposable
             idler,
             new FakeProcessGuard(),
             artwork,
+            metadataCache: new LocalMetadataCache(Path.Combine(_rootDir, "meta.json")),
             settingsStore: new AppSettingsStore(_settingsPath),
             updateService: updateSvc,
             dispatchToUi: action => action(),
@@ -586,7 +592,7 @@ public sealed class MainViewModelFeaturesTests : IDisposable
             Assert.True(macVm.HasNoActiveIdlerSessions);
             Assert.Equal("Start Idling", macVm.SelectedGameIdlerButtonText);
 
-            macVm.Initialize();
+            await macVm.InitializeAsync();
             macVm.OpenQuickSwitcherCommand.Execute(null);
             Assert.False(macVm.HasQuickSwitcherEmpty);
             macVm.QuickSwitcherQuery = "nonexistent_game_xyz";

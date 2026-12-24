@@ -61,6 +61,10 @@ public sealed class AppSettingsStore
                 return new AppSettings();
             }
 
+            if (loaded.IdlerPresets?.Any(p => p is null) == true)
+            {
+                loaded = loaded with { IdlerPresets = loaded.IdlerPresets.Where(p => p is not null).ToArray() };
+            }
             return string.IsNullOrWhiteSpace(loaded.AccentPreset)
                 ? loaded with { AccentPreset = "Indigo" }
                 : loaded;

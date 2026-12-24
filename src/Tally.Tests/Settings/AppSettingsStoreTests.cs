@@ -81,6 +81,17 @@ public sealed class AppSettingsStoreTests : IDisposable
         Assert.Equal(120, loaded.IdlerPresets![0].AutoStopMinutes);
     }
 
+    [Fact]
+    public void Load_NullPresetDoesNotPreventStartupOrDiscardValidSettings()
+    {
+        var store = new AppSettingsStore(Path.Combine(_rootDir, "settings.json"));
+        File.WriteAllText(store.SettingsFilePath,
+            """{"lowRamMode":true,"idlerPresets":[null,{"name":"Evening","appIds":[440]}]}""");
+        var settings = store.Load();
+        Assert.True(settings.LowRamMode);
+        Assert.Equal("Evening", Assert.Single(settings.IdlerPresets!).Name);
+    }
+
     public void Dispose()
     {
         try

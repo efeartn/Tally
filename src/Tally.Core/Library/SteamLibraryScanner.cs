@@ -24,9 +24,11 @@ public sealed class SteamLibraryScanner
 
     public IReadOnlyList<SteamGame> Scan(
         SteamInstallation installation,
-        IReadOnlyDictionary<uint, SteamAppMetadata>? cachedMetadata = null)
+        IReadOnlyDictionary<uint, SteamAppMetadata>? cachedMetadata = null,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(installation);
+        ct.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(installation.InstallPath) || !Directory.Exists(installation.InstallPath))
         {
             return [];
@@ -40,6 +42,7 @@ public sealed class SteamLibraryScanner
         // 2. Parse appmanifest_*.acf in every library root (installed games)
         foreach (string libraryRoot in libraryRoots)
         {
+            ct.ThrowIfCancellationRequested();
             string? steamAppsDir = ResolveSteamAppsDirectory(libraryRoot);
             if (steamAppsDir is null)
             {
@@ -48,6 +51,7 @@ public sealed class SteamLibraryScanner
 
             foreach (string manifestPath in EnumerateFilesSafe(steamAppsDir, "appmanifest_*.acf"))
             {
+                ct.ThrowIfCancellationRequested();
                 TryMergeManifest(manifestPath, steamAppsDir, games);
             }
         }
@@ -55,6 +59,7 @@ public sealed class SteamLibraryScanner
         // 3. Parse localconfig.vdf to discover played apps & enrich playtime/last played
         foreach (string localConfigPath in FindLocalConfigPaths(installation.InstallPath, installation.ActiveUserId))
         {
+            ct.ThrowIfCancellationRequested();
             TryMergeLocalConfig(localConfigPath, games);
         }
 
@@ -64,6 +69,7 @@ public sealed class SteamLibraryScanner
         {
             foreach (string dir in EnumerateDirectoriesSafe(libraryCacheDir))
             {
+                ct.ThrowIfCancellationRequested();
                 string folderName = Path.GetFileName(dir);
                 if (!uint.TryParse(folderName, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint appId) ||
                     appId == 0 ||
@@ -89,15 +95,18 @@ public sealed class SteamLibraryScanner
         {
             foreach (string schemaPath in EnumerateFilesSafe(statsDir, "UserGameStatsSchema_*.bin"))
             {
+                ct.ThrowIfCancellationRequested();
                 if (!TryParseSchemaAppId(Path.GetFileName(schemaPath), out uint appId) || RedistributableAppIds.Contains(appId))
                 {
                     continue;
                 }
 
+                // A cached official name wins in MergeMetadata. Avoid reading the binary just to discard its name.
+                bool hasName = cachedMetadata?.TryGetValue(appId, out var cached) == true && !string.IsNullOrWhiteSpace(cached.Name);
                 if (games.TryGetValue(appId, out var existing))
                 {
                     existing.HasLocalSchema = true;
-                    if (existing.HasPlaceholderName)
+                    if (existing.HasPlaceholderName && !hasName)
                     {
                         string? schemaName = UserGameStatsSchemaParser.TryExtractGameName(schemaPath, appId);
                         if (!string.IsNullOrWhiteSpace(schemaName))
@@ -109,7 +118,7 @@ public sealed class SteamLibraryScanner
                 }
                 else
                 {
-                    string? schemaName = UserGameStatsSchemaParser.TryExtractGameName(schemaPath, appId);
+                    string? schemaName = hasName ? null : UserGameStatsSchemaParser.TryExtractGameName(schemaPath, appId);
                     games[appId] = new MutableGame(appId)
                     {
                         Name = string.IsNullOrWhiteSpace(schemaName) ? $"App {appId}" : schemaName,
@@ -342,10 +351,8 @@ public sealed class SteamLibraryScanner
         if (activeUserId > 0)
         {
             string activePath = Path.Combine(userDataDir, activeUserId.ToString(CultureInfo.InvariantCulture), "config", "localconfig.vdf");
-            if (File.Exists(activePath))
-            {
-                return [activePath];
-            }
+            // Never substitute another account when the active profile has no local config yet.
+            return File.Exists(activePath) ? [activePath] : [];
         }
 
         // When Steam is closed (activeUserId == 0), resolve the single most-recent local account from
@@ -536,7 +543,11 @@ public sealed class SteamLibraryScanner
     {
         try
         {
-            return Directory.EnumerateFiles(directory, pattern).ToList();
+            return Directory.EnumerateFiles(directory, pattern, new EnumerationOptions
+            {
+                MatchCasing = MatchCasing.CaseInsensitive,
+                AttributesToSkip = 0,
+            }).ToList();
         }
         catch
         {

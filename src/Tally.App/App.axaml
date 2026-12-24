@@ -17,7 +17,6 @@
             <conv:NullOrEmptyToBoolConverter x:Key="NullToFalseConverter" />
             <conv:NullOrEmptyToBoolConverter x:Key="NullToTrueConverter" Invert="True" />
             <conv:EnumEqualsConverter x:Key="EnumEqualsConverter" />
-            <conv:FilePathToBitmapConverter x:Key="FilePathToBitmapConverter" />
             <conv:EqualsMultiConverter x:Key="EqualsMultiConverter" />
             <conv:BoolToDoubleConverter x:Key="BoolToDoubleConverter" TrueValue="1.0" FalseValue="0.0" />
         </ResourceDictionary>

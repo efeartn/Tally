@@ -181,7 +181,7 @@ public sealed partial class MainWindow : Window
 
         if (e.Key == Key.F5)
         {
-            vm.RefreshSteamAndLibraryCommand.Execute(null);
+            if (vm.RefreshSteamAndLibraryCommand.CanExecute(null)) vm.RefreshSteamAndLibraryCommand.Execute(null);
             e.Handled = true;
             return;
         }
@@ -223,7 +223,7 @@ public sealed partial class MainWindow : Window
 
         if (e.Key == Key.R)
         {
-            vm.RefreshSteamAndLibraryCommand.Execute(null);
+            if (vm.RefreshSteamAndLibraryCommand.CanExecute(null)) vm.RefreshSteamAndLibraryCommand.Execute(null);
             e.Handled = true;
             return;
         }

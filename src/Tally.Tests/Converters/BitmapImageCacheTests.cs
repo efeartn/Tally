@@ -25,7 +25,9 @@ public sealed class BitmapImageCacheTests : IDisposable
         WriteSolidPng(pngPath, width: 16, height: 8);
 
         var cache = new BitmapImageCache(maxEntries: 16, decodePixelWidth: 8);
+        Assert.Null(cache.GetCached(pngPath));
         Bitmap? first = cache.GetOrLoad(pngPath);
+        Assert.Same(first, cache.GetCached(pngPath));
         Bitmap? second = cache.GetOrLoad(pngPath);
 
         Assert.NotNull(first);
@@ -121,6 +123,36 @@ public sealed class BitmapImageCacheTests : IDisposable
 
         Assert.Equal(BitmapImageCache.StandardHeaderMaxEntries, BitmapImageCache.Headers.MaxEntries);
         Assert.Equal(BitmapImageCache.StandardHeaderDecodeWidth, BitmapImageCache.Headers.DecodePixelWidth);
+    }
+
+    [AvaloniaFact]
+    public async Task ArtworkImage_RecyclingAndDetachingCannotDisplayOldArtwork()
+    {
+        var first = Path.Combine(_rootDir, "first.png");
+        var second = Path.Combine(_rootDir, "second.png");
+        WriteSolidPng(first, 32, 16);
+        WriteSolidPng(second, 32, 32);
+        var image = new App.Views.ArtworkImage { FilePath = first };
+        var window = new Avalonia.Controls.Window { Content = image };
+        try
+        {
+            window.Show();
+            image.FilePath = second;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (image.Source is null) await Task.Delay(10, timeout.Token);
+            var loaded = Assert.IsType<Bitmap>(image.Source);
+            Assert.Equal(loaded.PixelSize.Width, loaded.PixelSize.Height);
+            image.FilePath = first;
+            image.FilePath = second;
+            Assert.Same(loaded, image.Source);
+            window.Content = null;
+            window.UpdateLayout();
+            Assert.Null(image.Source);
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     private static void WriteSolidPng(string path, int width, int height)

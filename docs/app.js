@@ -3,27 +3,23 @@
 
   const SHOTS = {
     library: {
-      src: "assets/screenshots/library.png?v=0.6.0",
+      src: "assets/screenshots/library.png",
       alt: "Tally Games Library Cover Grid",
-      title: "Tally — Library & Favorites",
       caption: "Pin favorites, check playtime, and start or stop idling from the cover grid."
     },
     achievements: {
-      src: "assets/screenshots/achievements.png?v=0.6.0",
+      src: "assets/screenshots/achievements.png",
       alt: "Tally Achievements, Select Mode & Timed Drip Unlocker",
-      title: "Tally — Achievements & Select Mode",
       caption: "Sort by unlock status or title, filter the list, and review selected achievements before committing."
     },
     idler: {
-      src: "assets/screenshots/idler.png?v=0.6.0",
+      src: "assets/screenshots/idler.png",
       alt: "Tally Side-by-Side Multi-Game Idler & Presets",
-      title: "Tally — Multi-Game Idler",
       caption: "Use Select All to fill the remaining slots with matching games, up to 32 active sessions."
     },
     settings: {
-      src: "assets/screenshots/settings.png?v=0.6.0",
-      alt: "Tally Obsidian Glass Settings Drawer",
-      title: "Tally — Settings & Low-RAM Mode",
+      src: "assets/screenshots/settings.png",
+      alt: "Tally settings and Low-RAM toggle",
       caption: "Enable Low-RAM Mode, check artwork disk usage, clear either cache, or open the app data folder."
     }
   };
@@ -36,82 +32,88 @@
     },
     macos: {
       label: "Download for macOS",
-      url: "https://github.com/efeartn/Tally/releases/latest/download/Tally-macOS-arm64.dmg",
       verifyCmd: "shasum -a 256 Tally-macOS-arm64.dmg"
     },
     linux: {
       label: "Download for Linux",
-      url: "https://github.com/efeartn/Tally/releases/latest/download/Tally-Linux-x64.AppImage",
       verifyCmd: "sha256sum Tally-Linux-x64.AppImage"
     }
   };
 
   function detectOs() {
-    const platformHint = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
-    const ua = (platformHint + " " + (navigator.userAgent || "")).toLowerCase();
-    if (ua.includes("mac")) return "macos";
-    if (ua.includes("linux") && !ua.includes("android")) return "linux";
-    return "windows";
+    const platform = navigator.userAgentData?.platform || navigator.platform || "";
+    const ua = navigator.userAgent;
+    if (/Android|iPhone|iPad|iPod|CrOS/i.test(ua) ||
+        (/Mac/i.test(platform) && /Mobile/i.test(ua))) return null;
+    if (/Mac/i.test(platform)) return "macos";
+    if (/Linux/i.test(platform)) return "linux";
+    if (/Win/i.test(platform)) return "windows";
+    return null;
   }
 
-  // Showcase tab switcher
-  const shotTabs = document.querySelectorAll("[data-shot]");
-  const shotImg = document.getElementById("showcase-img");
-  const shotTitle = document.getElementById("bezel-title");
-  const shotCaption = document.getElementById("showcase-caption");
-
-  shotTabs.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const key = btn.getAttribute("data-shot");
-      const data = SHOTS[key];
-      if (!data) return;
-
-      shotTabs.forEach((tab) => {
-        const active = tab === btn;
-        tab.classList.toggle("is-active", active);
-        tab.setAttribute("aria-selected", active ? "true" : "false");
+  // Keep focus, the accessible panel name and the displayed tab in sync.
+  function setupTabs(selector, initial, getPanel, show) {
+    const tabs = Array.from(document.querySelectorAll(selector));
+    function select(current) {
+      tabs.forEach(tab => {
+        tab.tabIndex = tab === current ? 0 : -1;
+        tab.setAttribute("aria-selected", String(tab === current));
       });
+      getPanel(current).setAttribute("aria-labelledby", current.id);
+      show(current);
+    }
 
-      if (shotImg) {
-        shotImg.src = data.src;
-        shotImg.alt = data.alt;
-      }
-      if (shotTitle) shotTitle.textContent = data.title;
-      if (shotCaption) shotCaption.textContent = data.caption;
+    tabs.forEach((tab, index) => {
+      tab.id = "tab-" + (tab.dataset.shot || tab.dataset.os);
+      const panel = getPanel(tab);
+      panel.id ||= "panel-" + tab.dataset.os;
+      panel.setAttribute("role", "tabpanel");
+      tab.setAttribute("aria-controls", panel.id);
+      tab.addEventListener("click", () => select(tab));
+      tab.addEventListener("keydown", event => {
+        const target = {
+          ArrowLeft: (index + tabs.length - 1) % tabs.length,
+          ArrowRight: (index + 1) % tabs.length,
+          Home: 0,
+          End: tabs.length - 1
+        }[event.key];
+        if (target === undefined) return;
+        event.preventDefault();
+        tabs[target].focus();
+        select(tabs[target]);
+      });
     });
-  });
-
-  // OS downloads tab switcher + verify command sync
-  const osTabs = document.querySelectorAll("[data-os]");
-  const osPanels = document.querySelectorAll("[data-os-panel]");
-  const verifyCmdEl = document.getElementById("verify-cmd");
-  const primaryBtn = document.getElementById("primary-download-btn");
-  const primaryLabel = document.getElementById("primary-download-label");
-
-  function selectOs(os) {
-    const cfg = OS_CONFIG[os] || OS_CONFIG.windows;
-    osTabs.forEach((tab) => {
-      const active = tab.getAttribute("data-os") === os;
-      tab.classList.toggle("is-active", active);
-      tab.setAttribute("aria-selected", active ? "true" : "false");
-    });
-    osPanels.forEach((panel) => {
-      const match = panel.getAttribute("data-os-panel") === os;
-      panel.hidden = !match;
-      panel.classList.toggle("is-active", match);
-    });
-    if (verifyCmdEl) verifyCmdEl.textContent = cfg.verifyCmd;
+    select(initial || tabs[0]);
   }
 
-  const detectedOs = detectOs();
-  const initialCfg = OS_CONFIG[detectedOs];
-  if (primaryBtn && initialCfg) primaryBtn.href = initialCfg.url;
-  if (primaryLabel && initialCfg) primaryLabel.textContent = initialCfg.label;
-  selectOs(detectedOs);
-
-  osTabs.forEach((btn) => {
-    btn.addEventListener("click", () => selectOs(btn.getAttribute("data-os")));
+  const image = document.getElementById("showcase-img");
+  setupTabs("[data-shot]", null, () => document.getElementById("showcase-panel"), tab => {
+    const shot = SHOTS[tab.dataset.shot];
+    image.src = shot.src;
+    image.alt = shot.alt;
+    document.getElementById("full-shot").href = shot.src;
+    document.getElementById("showcase-caption").textContent = shot.caption;
   });
+
+  const os = detectOs();
+  const verifyCmdEl = document.getElementById("verify-cmd");
+  const panels = Array.from(document.querySelectorAll("[data-os-panel]"));
+  const panelFor = tab => panels.find(panel => panel.dataset.osPanel === tab.dataset.os);
+  setupTabs("[data-os]", document.querySelector('[data-os="' + os + '"]'), panelFor, tab => {
+    const config = OS_CONFIG[tab.dataset.os];
+    panels.forEach(panel => { panel.hidden = panel !== panelFor(tab); });
+    verifyCmdEl.textContent = config.verifyCmd;
+  });
+
+  // A Mac's CPU and Steam architecture cannot be inferred from its browser alone.
+  if (os) {
+    const primary = document.getElementById("primary-download-btn");
+    primary.href = OS_CONFIG[os].url || "#downloads";
+    if (!OS_CONFIG[os].url) {
+      primary.addEventListener("click", () => document.getElementById("tab-" + os).click());
+    }
+    document.getElementById("primary-download-label").textContent = OS_CONFIG[os].label;
+  }
 
   // Copy checksum verification command
   const copyBtn = document.getElementById("copy-verify-btn");
@@ -125,7 +127,9 @@
           copyBtn.textContent = "Copy";
         }, 1600);
       } catch {
-        copyBtn.textContent = "Select & Copy";
+        const selection = window.getSelection();
+        selection.selectAllChildren(verifyCmdEl);
+        copyBtn.textContent = "Selected";
         setTimeout(() => {
           copyBtn.textContent = "Copy";
         }, 1600);

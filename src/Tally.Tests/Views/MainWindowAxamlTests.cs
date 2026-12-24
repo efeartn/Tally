@@ -149,13 +149,193 @@ public sealed class MainWindowAxamlTests : IDisposable
             Assert.Contains("low-ram", window.Classes);
         });
 
+    private sealed class NoNetwork : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+    }
+
+    [AvaloniaFact]
+    public async Task Startup_LargeLibraryPublishesOnceAndFindsLocalArtBeyondPrefetchLimit()
+    {
+        var meta = new LocalMetadataCache(Path.Combine(_rootDir, "meta.json"));
+        var ids = Enumerable.Range(10000, 2000).Select(x => (uint)x).ToArray();
+        string config = Path.Combine(_rootDir, "userdata", "919289816", "config", "localconfig.vdf");
+        File.WriteAllText(config, "\"Software\" { \"Valve\" { \"Steam\" { \"apps\" { " +
+            string.Join("\n", ids.Select(i => $"\"{i}\" {{ \"Playtime\" \"10\" }}")) + " } } } }");
+        meta.Save(ids.ToDictionary(i => i, i => new SteamAppMetadata(i, $"Game {i}", "game", true, null, null, null)));
+        var headers = Directory.CreateDirectory(Path.Combine(_rootDir, "appcache", "librarycache"));
+        string lastCover = Path.Combine(headers.FullName, "11999_header.jpg");
+        File.WriteAllBytes(lastCover, [1]);
+
+        var supervisor = new FakeWorkerSupervisor();
+        await using var idler = new IdlerCoordinator(supervisor);
+        using var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "artwork"), new NoNetwork());
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using var vm = new MainViewModel(new FakeSteamLocator(_rootDir), new SteamLibraryScanner(), supervisor,
+            idler, new FakeProcessGuard(), artwork, metadataCache: meta,
+            settingsStore: new AppSettingsStore(Path.Combine(_rootDir, "settings.json")));
+        var window = new MainWindow(vm);
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            long shown = watch.ElapsedMilliseconds;
+            int resets = 0;
+            vm.FilteredGameRows.CollectionChanged += (_, _) => resets++;
+            await vm.InitializeAsync();
+            window.UpdateLayout();
+            Console.WriteLine($"Headless window {shown} ms, populated layout {watch.ElapsedMilliseconds} ms");
+            Assert.Equal(2000, vm.FilteredGames.Count);
+            Assert.Equal("Game 11999", vm.FilteredGames[^1].Name);
+            Assert.Equal(1, resets);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            while (vm.FilteredGames[^1].HeaderImagePath is null) await Task.Delay(10, timeout.Token);
+            Assert.Equal(lastCover, vm.FilteredGames[^1].HeaderImagePath);
+        }
+        finally
+        {
+            window.AllowRealClose();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Startup_SlowDiscoveryLeavesUiResponsiveAndAppliesCurrentSearchOnce()
+    {
+        var locator = new PausedLocator(_rootDir);
+        var supervisor = new FakeWorkerSupervisor();
+        await using var idler = new IdlerCoordinator(supervisor);
+        using var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "artwork"), new NoNetwork());
+        using var vm = new MainViewModel(locator, new SteamLibraryScanner(), supervisor, idler,
+            new FakeProcessGuard(), artwork, metadataCache: new LocalMetadataCache(Path.Combine(_rootDir, "meta.json")),
+            settingsStore: new AppSettingsStore(Path.Combine(_rootDir, "settings.json")), searchDebounceMs: 0);
+        var window = new MainWindow(vm);
+        File.WriteAllText(Path.Combine(_rootDir, "steamapps", "appmanifest_440.acf"),
+            """ "AppState" { "appid" "440" "name" "Example" } """);
+        try
+        {
+            window.Show();
+            var startup = vm.InitializeAsync();
+            await locator.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(startup.IsCompleted);
+            Assert.True(vm.IsScanningLibrary);
+            Assert.False(vm.HasScannedLibrary);
+            window.FindControl<TextBox>("LibrarySearchBox")!.Text = "missing";
+            vm.OpenQuickSwitcherCommand.Execute(null);
+            window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.F5 });
+            locator.Resume.TrySetResult();
+            await startup;
+            Assert.Equal(1, locator.Calls);
+            Assert.False(vm.IsScanningLibrary);
+            Assert.True(vm.HasScannedLibrary);
+            Assert.Empty(vm.FilteredGames);
+            Assert.Equal(440u, Assert.Single(vm.QuickSwitcherResults).AppId);
+            vm.LibrarySearchQuery = "";
+            Assert.Equal("Example", Assert.Single(vm.FilteredGames).Name);
+        }
+        finally
+        {
+            locator.Resume.TrySetResult();
+            window.AllowRealClose();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task ClosingDuringScan_DropsThePendingResult()
+    {
+        var locator = new PausedLocator(_rootDir);
+        var supervisor = new FakeWorkerSupervisor();
+        await using var idler = new IdlerCoordinator(supervisor);
+        using var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "artwork"), new NoNetwork());
+        using var vm = new MainViewModel(locator, new SteamLibraryScanner(), supervisor, idler,
+            new FakeProcessGuard(), artwork, metadataCache: new LocalMetadataCache(Path.Combine(_rootDir, "meta.json")),
+            settingsStore: new AppSettingsStore(Path.Combine(_rootDir, "settings.json")));
+        var startup = vm.InitializeAsync();
+        await locator.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        vm.Dispose();
+        locator.Resume.TrySetResult();
+        await startup;
+        Assert.False(vm.HasScannedLibrary);
+        Assert.False(vm.IsSteamConnected);
+    }
+
+    private sealed class PausedLocator(string path) : ISteamLocator
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Calls { get; private set; }
+        public SteamInstallation? LocateInstallation() => throw new InvalidOperationException("Duplicate lookup");
+
+        public SteamClientStatus GetClientStatus()
+        {
+            Calls++;
+            Started.TrySetResult();
+            if (!Resume.Task.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException();
+            return new SteamClientStatus(true, true, 1234, 919289816, path);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Refresh_CancelsStaleMetadataAndSkipsUnchangedRowReset()
+    {
+        var supervisor = new FakeWorkerSupervisor();
+        await using var idler = new IdlerCoordinator(supervisor);
+        using var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "artwork"), new NoNetwork());
+        var resolver = new PausedResolver();
+        var cache = new LocalMetadataCache(Path.Combine(_rootDir, "meta.json"));
+        cache.Save(new Dictionary<uint, SteamAppMetadata> { [440] = PausedResolver.Metadata });
+        Directory.CreateDirectory(Path.Combine(_rootDir, "appcache", "librarycache", "440"));
+        using var vm = new MainViewModel(new FakeSteamLocator(_rootDir), new SteamLibraryScanner(), supervisor,
+            idler, new FakeProcessGuard(), artwork, resolver, cache,
+            new AppSettingsStore(Path.Combine(_rootDir, "settings.json")));
+        int resets = 0;
+        vm.FilteredGameRows.CollectionChanged += (_, _) => resets++;
+        await vm.InitializeAsync();
+        await resolver.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(vm.IsResolvingMetadata);
+        Assert.Equal("Cached", Assert.Single(vm.FilteredGames).Name);
+        vm.FilteredGames[0].IsSelectedForIdle = true;
+        await vm.RefreshSteamAndLibraryCommand.ExecuteAsync(null);
+        Assert.True(resolver.FirstToken.IsCancellationRequested);
+        resolver.Resume.TrySetResult();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (vm.IsResolvingMetadata) await Task.Delay(10, timeout.Token);
+        Assert.Equal("Cached", Assert.Single(vm.FilteredGames).Name);
+        Assert.True(vm.FilteredGames[0].IsSelectedForIdle);
+        Assert.Equal(2, resets);
+        Assert.Equal("Cached", cache.Load()[440].Name);
+    }
+
+    private sealed class PausedResolver : ISteamMetadataResolver
+    {
+        public static readonly SteamAppMetadata Metadata = new(440, "Cached", "game", true, null, null, null);
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public CancellationToken FirstToken { get; private set; }
+
+        public async Task<IReadOnlyDictionary<uint, SteamAppMetadata>> ResolveMetadataAsync(
+            IReadOnlyCollection<uint> appIds, CancellationToken ct = default)
+        {
+            bool first = !Started.Task.IsCompleted;
+            if (first)
+            {
+                FirstToken = ct;
+                Started.SetResult();
+                await Resume.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            return new Dictionary<uint, SteamAppMetadata> { [440] = first ? Metadata with { Name = "Stale" } : Metadata };
+        }
+    }
+
     private string? _openedFolder;
 
     private async Task WithWindowAsync(Func<MainWindow, MainViewModel, Task> test, bool mac = false)
     {
         var supervisor = new FakeWorkerSupervisor();
         await using var idler = new IdlerCoordinator(supervisor);
-        using var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "artwork"));
+        using var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "artwork"), new NoNetwork());
         var headers = Directory.CreateDirectory(Path.Combine(artwork.CacheDirectory, "headers"));
         foreach (var (id, name) in new[] { (400, "Portal"), (220, "Half-Life 2") })
         {
@@ -171,7 +351,7 @@ public sealed class MainWindowAxamlTests : IDisposable
         var window = new MainWindow(vm) { Width = 980, Height = 620 };
         try
         {
-            vm.Initialize();
+            await vm.InitializeAsync();
             window.Show();
             window.UpdateLayout();
             await test(window, vm);
@@ -189,7 +369,7 @@ public sealed class MainWindowAxamlTests : IDisposable
         string settingsPath = Path.Combine(_rootDir, "settings.json");
         var supervisor = new FakeWorkerSupervisor();
         var idler = new IdlerCoordinator(supervisor);
-        var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "artwork"));
+        using var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "artwork"), new NoNetwork());
 
         MainViewModel? vm = null;
         MainWindow? window = null;
@@ -203,6 +383,7 @@ public sealed class MainWindowAxamlTests : IDisposable
                 idler,
                 new FakeProcessGuard(),
                 artwork,
+                metadataCache: new LocalMetadataCache(Path.Combine(_rootDir, "meta.json")),
                 settingsStore: new AppSettingsStore(settingsPath),
                 dispatchToUi: action =>
                 {
@@ -219,7 +400,7 @@ public sealed class MainWindowAxamlTests : IDisposable
                 searchDebounceMs: 0);
 
             window = new MainWindow(vm);
-            vm.Initialize();
+            await vm.InitializeAsync();
             window.Show();
             window.UpdateLayout();
 
@@ -276,6 +457,7 @@ public sealed class MainWindowAxamlTests : IDisposable
                 idler,
                 new FakeProcessGuard(),
                 artwork,
+                metadataCache: new LocalMetadataCache(Path.Combine(_rootDir, "meta.json")),
                 settingsStore: new AppSettingsStore(Path.Combine(_rootDir, "mac_settings.json")),
                 dispatchToUi: action => action(),
                 searchDebounceMs: 0,
@@ -361,7 +543,7 @@ public sealed class MainWindowAxamlTests : IDisposable
         string settingsPath = Path.Combine(_rootDir, "settings_guard.json");
         var supervisor = new FakeWorkerSupervisor();
         var idler = new IdlerCoordinator(supervisor);
-        var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "artwork_guard"));
+        using var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "artwork_guard"), new NoNetwork());
 
         MainViewModel? vm = null;
         MainWindow? window = null;
@@ -375,6 +557,7 @@ public sealed class MainWindowAxamlTests : IDisposable
                 idler,
                 new FakeProcessGuard(),
                 artwork,
+                metadataCache: new LocalMetadataCache(Path.Combine(_rootDir, "meta.json")),
                 settingsStore: new AppSettingsStore(settingsPath),
                 dispatchToUi: action =>
                 {
@@ -390,7 +573,7 @@ public sealed class MainWindowAxamlTests : IDisposable
                 searchDebounceMs: 0);
 
             window = new MainWindow(vm);
-            vm.Initialize();
+            await vm.InitializeAsync();
             window.Show();
             window.UpdateLayout();
 

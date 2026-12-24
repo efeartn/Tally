@@ -144,6 +144,8 @@ public sealed class SteamLibraryScannerTests : IDisposable
         };
 
         cache.Save(original);
+        cache.Save(new Dictionary<uint, SteamAppMetadata>(), new CancellationToken(true));
+        Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(cacheFile)!, "*.tmp"));
         var loaded = cache.Load();
 
         Assert.Equal(2, loaded.Count);
@@ -225,6 +227,39 @@ public sealed class SteamLibraryScannerTests : IDisposable
         var portal2 = Assert.Single(games);
         Assert.Equal(620u, portal2.AppId);
         Assert.Equal(45, portal2.PlaytimeMinutes);
+    }
+
+    [Fact]
+    public void MissingActiveProfile_DoesNotBorrowAnotherAccountsPlaytime()
+    {
+        var config = Directory.CreateDirectory(Path.Combine(_rootDir, "userdata", "123", "config"));
+        File.WriteAllText(Path.Combine(config.FullName, "localconfig.vdf"),
+            """
+            "Software" { "Valve" { "Steam" { "apps" { "440" { "Playtime" "90" } } } } }
+            """);
+        var scanner = new SteamLibraryScanner();
+        Assert.Single(scanner.Scan(new SteamInstallation(_rootDir, null, null, 123)));
+        Assert.Empty(scanner.Scan(new SteamInstallation(_rootDir, null, null, 456)));
+    }
+
+    [Fact]
+    public void Scan_CancellationMixedCaseFilesAndCachedNames()
+    {
+        var apps = Directory.CreateDirectory(Path.Combine(_rootDir, "steamapps"));
+        var stats = Directory.CreateDirectory(Path.Combine(_rootDir, "appcache", "stats"));
+        File.WriteAllText(Path.Combine(apps.FullName, "AppManifest_440.ACF"),
+            """ "AppState" { "appid" "440" "name" "Installed" } """);
+        WriteMinimalSchema(Path.Combine(stats.FullName, "usergamestatsschema_620.BIN"), "620", "Old");
+        var installation = new SteamInstallation(_rootDir, null, null, 0);
+        var scanner = new SteamLibraryScanner();
+        Assert.Throws<OperationCanceledException>(() => scanner.Scan(installation, ct: new CancellationToken(true)));
+        var cache = new LocalMetadataCache(Path.Combine(_rootDir, "metadata.json"));
+        File.WriteAllText(cache.CacheFilePath, """[null, {"appId":620,"name":"New","isOwned":true}]""");
+        var games = scanner.Scan(installation, cache.Load());
+        Assert.Equal(2, games.Count);
+        Assert.True(games[0].IsInstalled);
+        Assert.True(games[1].HasLocalSchema);
+        Assert.Equal("New", games[1].Name);
     }
 
     private static void WriteMinimalSchema(string path, string appId, string gameName)
