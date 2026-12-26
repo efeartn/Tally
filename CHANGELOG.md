@@ -19,7 +19,6 @@ Faster VDF parsing, sharper review workflows for pending changes, quick clipboar
 ### Improved
 - **Zero-Allocation VDF Fast Path:** Unescaped quoted strings in `TextVdfParser` now slice directly without allocating a `StringBuilder`.
 - **O(N) Commits & Smarter Quick Switcher:** Switched post-commit syncing and game lookups to `O(1)` dictionary maps, pooled Windows process path buffers via `ArrayPool<char>.Shared`, pre-sized artwork download streams from `Content-Length`, and updated `Ctrl+K` to hide hidden apps while ranking exact AppID and prefix matches first.
-- **Linux AppImage Metadata:** Included `tally.appdata.xml` alongside the reverse-DNS metainfo file to satisfy `appimagetool` AppStream checks cleanly.
 
 ### Fixed
 - **Drip Unlock Pause Recovery:** Preserved the current achievement index and avoided re-rolling a full delay when resuming after a safety pause (offline Steam or running game).

@@ -273,7 +273,6 @@ jobs:
           cp assets/tally-256.png "${APPDIR}/usr/share/icons/hicolor/256x256/apps/tally.png"
           cp assets/tally.svg "${APPDIR}/usr/share/icons/hicolor/scalable/apps/tally.svg"
           cp packaging/linux/io.github.efeartn.Tally.metainfo.xml "${APPDIR}/usr/share/metainfo/io.github.efeartn.Tally.metainfo.xml"
-          cp packaging/linux/io.github.efeartn.Tally.metainfo.xml "${APPDIR}/usr/share/metainfo/tally.appdata.xml"
 
           printf '#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/bin/Tally" "$@"\n' > "${APPDIR}/AppRun"
           chmod +x "${APPDIR}/AppRun"

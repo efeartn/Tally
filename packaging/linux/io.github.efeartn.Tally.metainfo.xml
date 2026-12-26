@@ -3,6 +3,9 @@
   <id>io.github.efeartn.Tally</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.efeartn">
+    <name>Tally Contributors</name>
+  </developer>
   <name>Tally</name>
   <summary>Pure-local Steam Achievement Manager &amp; Multi-Game Idler</summary>
   <description>
