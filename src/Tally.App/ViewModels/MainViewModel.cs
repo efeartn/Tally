@@ -38,6 +38,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly Action? _clearImageMemoryCacheCallback;
     private readonly Action<string> _openFolder;
     private readonly Action<string> _openExternal;
+    private readonly Func<string, Task>? _copyToClipboard;
     private readonly int _searchDebounceMs;
     private readonly AchievementSessionEditor _sessionEditor = new();
 
@@ -93,7 +94,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         int searchDebounceMs = 120,
         bool? isMacOsOverride = null,
         Action<string>? openFolder = null,
-        Action<string>? openExternal = null)
+        Action<string>? openExternal = null,
+        Func<string, Task>? copyToClipboard = null)
     {
         _steamLocator = steamLocator ?? throw new ArgumentNullException(nameof(steamLocator));
         _libraryScanner = libraryScanner ?? throw new ArgumentNullException(nameof(libraryScanner));
@@ -114,6 +116,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _clearImageMemoryCacheCallback = clearImageMemoryCacheCallback;
         _openFolder = openFolder ?? (path => OpenExternal(Directory.CreateDirectory(path).FullName));
         _openExternal = openExternal ?? OpenExternal;
+        _copyToClipboard = copyToClipboard;
         _searchDebounceMs = Math.Max(0, searchDebounceMs);
         IsMacOsPlatform = isMacOsOverride ?? OperatingSystem.IsMacOS();
 
@@ -123,6 +126,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _selectedAccentPreset = ThemeAccentManager.NormalizePreset(_settings.AccentPreset);
         _lowRamMode = _settings.LowRamMode;
         _closeBehavior = _settings.CloseBehavior;
+        _selectedDefaultAutoStopMinutes = Math.Clamp(_settings.DefaultAutoStopMinutes, 0, 1440);
+        if (Enum.TryParse<LibrarySortKind>(_settings.LibrarySort, ignoreCase: true, out var savedLibSort))
+        {
+            _librarySort = savedLibSort;
+        }
         if (Enum.TryParse<AchievementSortKind>(_settings.AchievementSort, ignoreCase: true, out var savedSort))
         {
             _achievementSort = savedSort;
@@ -357,6 +365,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public string AchievementMatchText => $"Showing {FilteredAchievements.Count} of {_allAchievements.Count}";
     public string StatsMatchText => $"Showing {FilteredStats.Count} of {_allStats.Count}";
+    public int PendingAchievementCount => _sessionEditor.PendingAchievementCount;
+    public bool HasPendingAchievements => PendingAchievementCount > 0;
+    public bool ShowPendingAchievementFilter => HasPendingAchievements || AchievementFilter == AchievementFilterKind.Pending;
+    public string PendingFilterChipText => $"Pending ({PendingAchievementCount})";
 
     [ObservableProperty]
     private string _idlerPickerMatchText = "Showing 0 of 0";
@@ -1156,6 +1168,62 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void InvertAchievementSelection()
+    {
+        if (FilteredAchievements.Count == 0)
+        {
+            return;
+        }
+
+        _suppressBatchSelectionCountUpdate = true;
+        try
+        {
+            foreach (var item in FilteredAchievements)
+            {
+                if (item.IsEditable)
+                {
+                    item.IsSelectedForBatch = !item.IsSelectedForBatch;
+                }
+            }
+        }
+        finally
+        {
+            _suppressBatchSelectionCountUpdate = false;
+        }
+
+        UpdateBatchSelectionCounts();
+    }
+
+    [RelayCommand]
+    private void RevertAchievement(AchievementItemViewModel? item)
+    {
+        if (item is null || !item.IsDirty || IsDripUnlockRunning)
+        {
+            return;
+        }
+
+        _sessionEditor.SetAchievement(item.Id, item.OriginalIsAchieved);
+        item.SyncFromEditor(item.OriginalIsAchieved, isDirty: false);
+        UpdatePendingStateSummary();
+        UpdateBatchSelectionCounts();
+        RefreshAchievementOrderAfterEdit();
+    }
+
+    [RelayCommand]
+    private void RevertStat(StatItemViewModel? item)
+    {
+        if (item is null || (!item.IsDirty && string.IsNullOrWhiteSpace(item.ValidationError)) || IsDripUnlockRunning)
+        {
+            return;
+        }
+
+        _sessionEditor.ClearStatPending(item.Id);
+        item.ResetToOriginal();
+        UpdateStatValidationFlag();
+        UpdatePendingStateSummary();
+    }
+
+    [RelayCommand]
     private void ClearAchievementSelection()
     {
         _suppressBatchSelectionCountUpdate = true;
@@ -1577,19 +1645,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
 
             var updated = _sessionEditor.ApplyCommittedState(_timeProvider.UtcNow);
+            var achById = updated.Achievements.ToDictionary(a => a.Id, StringComparer.Ordinal);
             foreach (var vm in _allAchievements)
             {
-                var state = updated.Achievements.FirstOrDefault(a => a.Id == vm.Id);
-                if (state is not null)
+                if (achById.TryGetValue(vm.Id, out var state))
                 {
                     vm.SyncFromEditor(state.IsAchieved, isDirty: false, state.UnlockTimeUtc, updateOriginal: true);
                 }
             }
 
+            var statById = updated.Stats.ToDictionary(s => s.Id, StringComparer.Ordinal);
             foreach (var vm in _allStats)
             {
-                var state = updated.Stats.FirstOrDefault(s => s.Id == vm.Id);
-                if (state is not null)
+                if (statById.TryGetValue(vm.Id, out var state))
                 {
                     vm.ResetToOriginal(state);
                 }
@@ -1932,6 +2000,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         int total = queue.Count;
         int completed = 0;
+        var achVmById = _allAchievements.ToDictionary(a => a.Id, StringComparer.Ordinal);
 
         try
         {
@@ -1940,7 +2009,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 ct.ThrowIfCancellationRequested();
 
                 string achId = queue[i];
-                string achTitle = _allAchievements.FirstOrDefault(a => a.Id == achId)?.DisplayTitle ?? achId;
+                string achTitle = achVmById.TryGetValue(achId, out var achInfo) ? achInfo.DisplayTitle : achId;
                 int waitSeconds = i == 0
                     ? Math.Min(2, config.MinDelaySeconds)
                     : DripUnlockPlanner.NextDelaySeconds(config);
@@ -1979,40 +2048,35 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     }
                 }
 
-                while (IsDripUnlockPaused)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    await Task.Delay(250, ct).ConfigureAwait(false);
-                }
-
                 bool safeToCommit = false;
-                string? safetyReason = null;
-                var safetyReady = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                _dispatchToUi(() =>
+                while (!safeToCommit)
                 {
-                    try
+                    while (IsDripUnlockPaused)
                     {
-                        PollEnvironmentSync(includeProcessScan: true);
-                        safeToCommit = IsSteamConnected && !HasRunningGameWarning;
-                        safetyReason = CommitBlockedReason;
-                        safetyReady.TrySetResult(true);
+                        ct.ThrowIfCancellationRequested();
+                        await Task.Delay(250, ct).ConfigureAwait(false);
                     }
-                    catch (Exception ex)
-                    {
-                        safetyReady.TrySetException(ex);
-                    }
-                });
-                await safetyReady.Task.WaitAsync(ct).ConfigureAwait(false);
 
-                if (!safeToCommit)
-                {
+                    var safetyReady = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                     _dispatchToUi(() =>
                     {
-                        IsDripUnlockPaused = true;
-                        DripStatusText = $"Paused — {safetyReason ?? "Steam offline or game running."}";
+                        try
+                        {
+                            PollEnvironmentSync(includeProcessScan: true);
+                            safeToCommit = IsSteamConnected && !HasRunningGameWarning;
+                            if (!safeToCommit)
+                            {
+                                IsDripUnlockPaused = true;
+                                DripStatusText = $"Paused — {CommitBlockedReason ?? "Steam offline or game running."}";
+                            }
+                            safetyReady.TrySetResult(true);
+                        }
+                        catch (Exception ex)
+                        {
+                            safetyReady.TrySetException(ex);
+                        }
                     });
-                    i--;
-                    continue;
+                    await safetyReady.Task.WaitAsync(ct).ConfigureAwait(false);
                 }
 
                 _dispatchToUi(() =>
@@ -2047,8 +2111,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     }
 
                     _sessionEditor.ApplySingleAchievementCommit(achId, true, committedAt);
-                    var vm = _allAchievements.FirstOrDefault(a => a.Id == achId);
-                    vm?.SyncFromEditor(true, isDirty: false, committedAt, updateOriginal: true);
+                    if (achVmById.TryGetValue(achId, out var vm))
+                    {
+                        vm.SyncFromEditor(true, isDirty: false, committedAt, updateOriginal: true);
+                    }
                     DripCompletedCount = capturedCompleted;
                     DripProgressPercent = total > 0 ? Math.Round(capturedCompleted * 100.0 / total, 1) : 100;
                     UpdateAchievementSummary();
@@ -2157,8 +2223,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
             else
             {
-                string gameName = _allGames.FirstOrDefault(g => g.AppId == appId)?.Name
-                    ?? (appId == SelectedGameAppId ? SelectedGameTitle : $"App {appId}");
+                string gameName = _gamesByAppId.TryGetValue(appId, out var foundGame)
+                    ? foundGame.Name
+                    : (appId == SelectedGameAppId && !string.IsNullOrWhiteSpace(SelectedGameTitle)
+                        ? SelectedGameTitle
+                        : (_knownMetadata.TryGetValue(appId, out var meta) && !string.IsNullOrWhiteSpace(meta.Name)
+                            ? meta.Name!
+                            : $"App {appId}"));
                 TimeSpan? autoStop = SelectedDefaultAutoStopMinutes > 0
                     ? TimeSpan.FromMinutes(SelectedDefaultAutoStopMinutes)
                     : null;
@@ -2501,6 +2572,80 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void OpenGameInstallFolder(uint appId)
+    {
+        if (appId == 0 || !_gamesByAppId.TryGetValue(appId, out var game) || string.IsNullOrWhiteSpace(game.InstallPath))
+        {
+            return;
+        }
+
+        if (!Directory.Exists(game.InstallPath))
+        {
+            ErrorBannerText = $"Install folder not found for {game.Name}.";
+            return;
+        }
+
+        try
+        {
+            _openExternal(game.InstallPath);
+        }
+        catch (Exception ex)
+        {
+            ErrorBannerText = $"Could not open install folder: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task CopyAppIdAsync(uint appId)
+    {
+        if (appId == 0)
+        {
+            return;
+        }
+
+        await CopyToClipboardInternalAsync(
+            appId.ToString(CultureInfo.InvariantCulture),
+            $"Copied AppID {appId} to clipboard.",
+            useManagerFeedback: ActiveSection == AppSection.Achievements);
+    }
+
+    [RelayCommand]
+    private Task CopyAchievementTextAsync(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return Task.CompletedTask;
+        }
+
+        return CopyToClipboardInternalAsync(text, "Copied to clipboard.", useManagerFeedback: true);
+    }
+
+    private async Task CopyToClipboardInternalAsync(string text, string notice, bool useManagerFeedback)
+    {
+        if (_copyToClipboard is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _copyToClipboard(text);
+            if (useManagerFeedback)
+            {
+                StatusFeedbackText = notice;
+            }
+            else
+            {
+                GlobalNoticeText = notice;
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorBannerText = $"Could not copy to clipboard: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
     private void OpenAppDataFolder()
     {
         try
@@ -2705,6 +2850,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     partial void OnCloseBehaviorChanged(CloseBehaviorKind value) => PersistSettings();
+    partial void OnSelectedDefaultAutoStopMinutesChanged(int value) => PersistSettings();
 
     private void PersistSettings()
     {
@@ -2721,6 +2867,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 ? null
                 : SavedIdlerPresets.Select(p => new IdlerPreset(p.Name, p.AppIds, p.AutoStopMinutes)).ToList(),
             AchievementSort = AchievementSort.ToString(),
+            LibrarySort = LibrarySort.ToString(),
+            DefaultAutoStopMinutes = Math.Clamp(SelectedDefaultAutoStopMinutes, 0, 1440),
         };
         _settingsStore.Save(_settings);
     }
@@ -2733,7 +2881,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnIdlerPickerFilterChanged(IdlerPickerFilterKind value) => ApplyIdlerPickerFilter();
     partial void OnLibraryFilterChanged(LibraryFilterKind value) => ApplyLibraryFilter();
-    partial void OnLibrarySortChanged(LibrarySortKind value) => ApplyLibraryFilter();
+    partial void OnLibrarySortChanged(LibrarySortKind value)
+    {
+        ApplyLibraryFilter();
+        PersistSettings();
+    }
 
     partial void OnAchievementSearchQueryChanged(string value) =>
         DebounceFilter(ref _achievementDebounceCts, value, ApplyAchievementFilter);
@@ -2741,7 +2893,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnStatsSearchQueryChanged(string value) =>
         DebounceFilter(ref _statsDebounceCts, value, ApplyStatsFilter);
 
-    partial void OnAchievementFilterChanged(AchievementFilterKind value) => ApplyAchievementFilter();
+    partial void OnAchievementFilterChanged(AchievementFilterKind value)
+    {
+        OnPropertyChanged(nameof(ShowPendingAchievementFilter));
+        ApplyAchievementFilter();
+    }
     partial void OnAchievementSortChanged(AchievementSortKind value)
     {
         ApplyAchievementFilter();
@@ -2941,7 +3097,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void RefreshAchievementOrderAfterEdit()
     {
-        if (AchievementFilter is AchievementFilterKind.Locked or AchievementFilterKind.Unlocked ||
+        if (AchievementFilter is AchievementFilterKind.Locked or AchievementFilterKind.Unlocked or AchievementFilterKind.Pending ||
             AchievementSort != AchievementSortKind.Default || !string.IsNullOrWhiteSpace(AchievementSearchQuery))
         {
             ApplyAchievementFilter();
@@ -2964,6 +3120,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void UpdatePendingStateSummary()
     {
         HasPendingChanges = _sessionEditor.HasPendingChanges;
+        OnPropertyChanged(nameof(PendingAchievementCount));
+        OnPropertyChanged(nameof(HasPendingAchievements));
+        OnPropertyChanged(nameof(ShowPendingAchievementFilter));
+        OnPropertyChanged(nameof(PendingFilterChipText));
         if (!HasPendingChanges)
         {
             PendingSummaryText = string.Empty;
@@ -2996,6 +3156,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 AchievementFilterKind.Locked => !ach.IsAchieved,
                 AchievementFilterKind.Unlocked => ach.IsAchieved,
                 AchievementFilterKind.Hidden => ach.IsHidden,
+                AchievementFilterKind.Pending => ach.IsDirty,
                 _ => true,
             };
 
@@ -3048,10 +3209,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var results = new List<QuickSwitcherItem>(13);
 
         IEnumerable<GameItemViewModel> pool = string.IsNullOrEmpty(query)
-            ? _allGames.Where(g => g.IsStandardGame && (g.IsInstalled || g.IsOwned)).Take(12)
+            ? _allGames
+                .Where(g => !g.IsHidden && g.IsStandardGame && (g.IsInstalled || g.IsOwned))
+                .OrderByDescending(g => g.IsFavorite)
+                .ThenByDescending(g => g.IsIdling)
+                .Take(12)
             : _allGames
-                .Where(g => g.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                            g.AppIdBadge.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .Where(g => !g.IsHidden &&
+                            (g.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                             g.AppIdBadge.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                .OrderBy(g => string.Equals(g.AppIdBadge, query, StringComparison.Ordinal) ? 0
+                    : g.Name.StartsWith(query, StringComparison.OrdinalIgnoreCase) ? 1
+                    : g.IsFavorite ? 2
+                    : 3)
+                .ThenByDescending(g => g.IsFavorite)
                 .Take(12);
 
         foreach (var game in pool)
@@ -3089,6 +3260,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void SyncIdlerSessions()
     {
+        var previousHeaders = ActiveIdlerSessions
+            .Where(s => !string.IsNullOrWhiteSpace(s.HeaderImagePath))
+            .ToDictionary(s => s.AppId, s => s.HeaderImagePath);
         _sessionHeaderCts?.Cancel();
         _sessionHeaderCts?.Dispose();
         var active = _idlerCoordinator.GetActiveSessions();
@@ -3099,9 +3273,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         foreach (var session in active)
         {
             _gamesByAppId.TryGetValue(session.AppId, out var matchedGame);
-            var vm = new IdlerSessionViewModel(session, (id, dur) => _idlerCoordinator.UpdateAutoStopTimer(id, dur))
+            string? headerPath = matchedGame?.HeaderImagePath
+                ?? (previousHeaders.TryGetValue(session.AppId, out var prevHeader) ? prevHeader : null);
+            var vm = new IdlerSessionViewModel(
+                session,
+                (id, dur) => _idlerCoordinator.UpdateAutoStopTimer(id, dur),
+                (id, delta) => _idlerCoordinator.ExtendAutoStopTimer(id, delta))
             {
-                HeaderImagePath = matchedGame?.HeaderImagePath,
+                HeaderImagePath = headerPath,
             };
             vm.UpdateTimers(now);
             sessionVms.Add(vm);
@@ -3230,7 +3409,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         var ver = asm.GetName().Version;
-        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.7.0";
+        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.8.0";
     }
 
     private static string Plural(int count, string singular, string plural) =>

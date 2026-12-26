@@ -42,3 +42,14 @@ test("local navigation, assets and styles resolve without third-party fonts", ()
   }
   assert.doesNotMatch(site + css, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
 });
+
+test("website metadata, lightbox dialog, and download card data attributes are consistent", () => {
+  assert.match(site, /<meta name="theme-color" content="#070918" \/>/);
+  assert.match(site, /og-card\.png\?v=0\.8\.0/);
+  assert.match(site, /<dialog id="lightbox"/);
+  const cards = [...site.matchAll(/data-file="(Tally-[\w.-]+)" href="https:\/\/github\.com\/efeartn\/Tally\/releases\/latest\/download\/(Tally-[\w.-]+)"/g)];
+  assert.equal(cards.length, 7);
+  for (const [, dataFile, hrefFile] of cards) {
+    assert.equal(dataFile, hrefFile);
+  }
+});

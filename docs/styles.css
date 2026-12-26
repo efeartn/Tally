@@ -101,9 +101,12 @@ em { color: var(--lavender); font-style: normal }
 .dl-card-top, .verify-meta, .verify-cmd-row, .footer-inner { justify-content: space-between; gap: 12px; flex-wrap: wrap }
 .dl-title { font-size: 19px; font-weight: 650; letter-spacing: -.02em }
 .dl-badge { font-size: 12px; color: #cac6ff }
+.dl-card.selected { border-color: #b9b3ff; background: #1e2140 }
+.dl-card-bottom { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto }
 .dl-file, .inline-link { font-size: 14px; color: var(--lavender) }
-.dl-file { margin-top: auto }
 .dl-file::before { content: "↓ "; font-weight: bold }
+.dl-size { font-size: 12px; color: var(--muted); white-space: nowrap }
+.dl-size:empty { display: none }
 .inline-link:hover { text-decoration: underline }
 .verify-box { margin-top: 30px; font-size: 14px }
 .verify-meta { justify-content: start; gap: 6px; margin-bottom: 12px; color: var(--muted) }
@@ -119,6 +122,36 @@ details p { padding-bottom: 22px }
 .footer-inner { border-top: 1px solid var(--line); padding: 32px 0; color: var(--muted); font-size: 14px }
 .footer-brand { gap: 10px }
 .footer-links { gap: 18px; flex-wrap: wrap }
+
+dialog#lightbox {
+  width: min(94vw, 1340px);
+  max-height: 94vh;
+  padding: 14px;
+  border: 1px solid #c7c6ff55;
+  border-radius: 16px;
+  background: #0b0e21;
+  color: #fafaff;
+  box-shadow: 0 30px 90px #000000b8;
+}
+dialog#lightbox::backdrop { background: #040614cc; backdrop-filter: blur(8px) }
+.lightbox-head, .lightbox-nav, .lightbox-actions { display: flex; align-items: center; gap: 10px }
+.lightbox-head { justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap }
+#lightbox-title { font-size: 14px; font-weight: 600; min-width: 72px; text-align: center }
+#lightbox-prev, #lightbox-next, #lightbox-close {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #1a1e3a;
+  border: 1px solid var(--line);
+  font-size: 16px;
+}
+#lightbox-close { font-size: 21px; line-height: 1 }
+#lightbox-open { font-size: 13px; color: var(--lavender); padding: 6px 10px }
+#lightbox-open:hover { text-decoration: underline }
+#lightbox-img { display: block; width: 100%; height: auto; max-height: calc(94vh - 122px); object-fit: contain; border-radius: 10px; background: #070918 }
+#lightbox-caption { margin-top: 10px; font-size: 13.5px; color: var(--muted); text-align: center }
 
 @media (min-width: 1800px) {
   .sky { background-size: cover, 100% 100% }

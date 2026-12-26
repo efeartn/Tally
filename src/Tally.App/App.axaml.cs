@@ -99,6 +99,13 @@ public sealed partial class App : Application
                 BitmapImageCache.Headers.Clear();
                 BitmapImageCache.Icons.Clear();
                 GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized);
+            },
+            copyToClipboard: async text =>
+            {
+                if (_mainWindow is { Clipboard: { } clipboard })
+                {
+                    await clipboard.SetTextAsync(text);
+                }
             });
 
         _mainViewModel.TrayStatusChanged += (_, status) =>

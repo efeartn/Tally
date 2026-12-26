@@ -92,6 +92,22 @@ public sealed class AppSettingsStoreTests : IDisposable
         Assert.Equal("Evening", Assert.Single(settings.IdlerPresets!).Name);
     }
 
+    [Fact]
+    public void Load_PersistsLibrarySortAndClampsDefaultAutoStopMinutes()
+    {
+        var store = new AppSettingsStore(Path.Combine(_rootDir, "sort_settings.json"));
+        store.Save(new AppSettings(LibrarySort: "Playtime", DefaultAutoStopMinutes: 90));
+        var loaded = store.Load();
+        Assert.Equal("Playtime", loaded.LibrarySort);
+        Assert.Equal(90, loaded.DefaultAutoStopMinutes);
+
+        File.WriteAllText(store.SettingsFilePath, """{"defaultAutoStopMinutes":9999,"librarySort":"  ","achievementSort":""}""");
+        var clamped = store.Load();
+        Assert.Equal(1440, clamped.DefaultAutoStopMinutes);
+        Assert.Equal("Default", clamped.LibrarySort);
+        Assert.Equal("Default", clamped.AchievementSort);
+    }
+
     public void Dispose()
     {
         try

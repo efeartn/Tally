@@ -42,7 +42,19 @@ public sealed class ArtworkImage : Image
 
     private async void Load(string? path)
     {
-        _pending?.Cancel();
+        var previous = _pending;
+        _pending = null;
+        if (previous is not null)
+        {
+            try
+            {
+                previous.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Previous request already finished and disposed its token source.
+            }
+        }
         var cache = IsIcon ? BitmapImageCache.Icons : BitmapImageCache.Headers;
         Source = string.IsNullOrWhiteSpace(path) ? null : cache.GetCached(path);
         if (Source is not null || string.IsNullOrWhiteSpace(path)) return;

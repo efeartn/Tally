@@ -468,6 +468,46 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void OnGameContextCopyAppIdClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: GameItemViewModel game })
+        {
+            ViewModel?.CopyAppIdCommand.Execute(game.AppId);
+        }
+    }
+
+    private void OnGameContextOpenFolderClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: GameItemViewModel game })
+        {
+            ViewModel?.OpenGameInstallFolderCommand.Execute(game.AppId);
+        }
+    }
+
+    private void OnAchievementContextCopyTitleClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: AchievementItemViewModel ach })
+        {
+            ViewModel?.CopyAchievementTextCommand.Execute(ach.DisplayTitle);
+        }
+    }
+
+    private void OnAchievementContextCopyIdClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: AchievementItemViewModel ach })
+        {
+            ViewModel?.CopyAchievementTextCommand.Execute(ach.Id);
+        }
+    }
+
+    private void OnAchievementContextRevertClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: AchievementItemViewModel ach })
+        {
+            ViewModel?.RevertAchievementCommand.Execute(ach);
+        }
+    }
+
     private void OnGameContextFavoriteClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Control { DataContext: GameItemViewModel game })

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Tally — Pure-Local Steam Achievement Manager &amp; Multi-Game Idler</title>
   <meta name="description" content="A fast, open-source desktop app for Windows, macOS, and Linux to manage Steam achievements, stats, backups, and idle up to 32 games — with zero logins, zero API keys, and zero bundled Valve binaries." />
-  <meta name="theme-color" content="#090B10" />
+  <meta name="theme-color" content="#070918" />
 
   <link rel="icon" href="assets/tally.svg" type="image/svg+xml" />
   <link rel="icon" href="assets/tally.ico" sizes="any" />
@@ -17,7 +17,7 @@
   <meta property="og:title" content="Tally — Pure-Local Steam Achievement Manager &amp; Multi-Game Idler" />
   <meta property="og:description" content="Manage Steam achievements, stats, timed drips, JSON backups, and idle up to 32 games on Windows, macOS, and Linux. Zero logins or bundled Valve binaries." />
   <meta property="og:url" content="https://efeartn.github.io/Tally/" />
-  <meta property="og:image" content="https://efeartn.github.io/Tally/assets/og-card.png?v=0.6.0" />
+  <meta property="og:image" content="https://efeartn.github.io/Tally/assets/og-card.png?v=0.8.0" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
 
@@ -25,14 +25,14 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Tally — Pure-Local Steam Achievement Manager &amp; Multi-Game Idler" />
   <meta name="twitter:description" content="Fast, lightweight, pure-local Steam Achievement Manager &amp; Multi-Game Idler for Windows, macOS, and Linux." />
-  <meta name="twitter:image" content="https://efeartn.github.io/Tally/assets/og-card.png?v=0.6.0" />
+  <meta name="twitter:image" content="https://efeartn.github.io/Tally/assets/og-card.png?v=0.8.0" />
 
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="container" id="top">
-    <a class="brand" href="#top"><img src="assets/tally.svg" width="38" height="38" alt="" />Tally</a>
+    <a class="brand" href="#top"><img src="assets/tally.svg" width="38" height="38" alt="" decoding="async" />Tally</a>
     <nav aria-label="Main">
       <a href="#features">Features</a>
       <a href="#downloads">Downloads</a>
@@ -49,8 +49,8 @@
     <div class="sky">
       <div class="hero container">
         <div class="intro">
-          <a class="release" href="https://github.com/efeartn/Tally/releases/latest">
-            <span id="release-version">v0.7.0</span> Release notes <span aria-hidden="true">→</span>
+          <a class="release" id="release-link" href="https://github.com/efeartn/Tally/releases/latest">
+            <span id="release-version">v0.8.0</span> Release notes <span aria-hidden="true">→</span>
           </a>
           <h1>Steam <br />achievements<br /><em>&amp; game idling.</em></h1>
           <p>Manage achievements, back up stats, and idle up to 32 games from your local Steam client. No extra login or API key required.</p>
@@ -81,7 +81,7 @@
           </div>
           <div id="showcase-panel" role="tabpanel">
             <a id="full-shot" href="assets/screenshots/library.png" aria-label="Open full-size screenshot">
-              <img id="showcase-img" src="assets/screenshots/library.png" alt="Tally library with game covers and playtime" width="1280" height="800" fetchpriority="high" />
+              <img id="showcase-img" src="assets/screenshots/library.png" alt="Tally library with game covers and playtime" width="1312" height="820" fetchpriority="high" />
             </a>
             <p id="showcase-caption">Pin favorites, check playtime, and start or stop idling from the cover grid.</p>
           </div>
@@ -93,12 +93,12 @@
       <article>
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 3h24v4h3v10h-4v3h-5v2h-4v4h6v3H8v-3h6v-4h-4v-2H5v-3H1V7h3zm0 7v5h3v2h2v-3H7v-4zm24 0h-3v4h-2v3h2v-2h3zM11 7v7h3V7z" fill-rule="evenodd"/></svg>
         <h2>Review edits before saving</h2>
-        <p>Select achievements, edit stats, and review pending changes before saving. Export a JSON backup first so you can revisit it later.</p>
+        <p>Filter pending edits, invert batch selections, revert individual rows, and export a JSON backup before committing to Steam.</p>
       </article>
       <article>
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 2h16v3h-3v4h4v3h3v4h2v8h-3v4h-5v2H10v-2H5v-4H2v-8h2v-4h3V9h4V5H8zm5 3v3h6V5zm0 6v2H9v3H6v7h3v3h14v-3h3v-7h-3v-3h-4v-2zm2 3h3v5h4v3h-7z" fill-rule="evenodd"/></svg>
         <h2>Set a timer and step away</h2>
-        <p>Save groups of games as presets, give each session a stop time, and stop all sessions from the system tray.</p>
+        <p>Save game groups as presets, extend running sessions by 30 minutes, persist your default timer, and stop everything from the tray.</p>
       </article>
       <article>
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 2h10v3h4v7h4v17H3V12h4V5h4zm1 4v2h-1v4h10V8h-1V6zm2 10v3h-1v2h2v4h2v-4h2v-2h-1v-3z" fill-rule="evenodd"/></svg>
@@ -125,22 +125,28 @@
         <!-- Windows Downloads -->
         <div class="dl-panel" data-os-panel="windows">
           <div class="dl-grid">
-            <a class="dl-card" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-Setup-win-x64.exe">
+            <a class="dl-card" data-file="Tally-Setup-win-x64.exe" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-Setup-win-x64.exe">
               <div class="dl-card-top">
                 <span class="dl-title">Setup Installer (x64)</span>
                 <span class="dl-badge mono">Recommended</span>
               </div>
               <p class="dl-desc">Inno Setup wizard with Start Menu shortcut, clean uninstaller, and automatic updates.</p>
-              <span class="dl-file mono">Tally-Setup-win-x64.exe</span>
+              <div class="dl-card-bottom">
+                <span class="dl-file mono">Tally-Setup-win-x64.exe</span>
+                <span class="dl-size mono" aria-hidden="true"></span>
+              </div>
             </a>
 
-            <a class="dl-card" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-Portable-win-x64.exe">
+            <a class="dl-card" data-file="Tally-Portable-win-x64.exe" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-Portable-win-x64.exe">
               <div class="dl-card-top">
                 <span class="dl-title">Portable Single-File (x64)</span>
                 <span class="dl-badge mono">Zero-install</span>
               </div>
               <p class="dl-desc">Run Tally from a folder of your choice without installing it.</p>
-              <span class="dl-file mono">Tally-Portable-win-x64.exe</span>
+              <div class="dl-card-bottom">
+                <span class="dl-file mono">Tally-Portable-win-x64.exe</span>
+                <span class="dl-size mono" aria-hidden="true"></span>
+              </div>
             </a>
           </div>
         </div>
@@ -148,22 +154,28 @@
         <!-- macOS Downloads -->
         <div class="dl-panel" data-os-panel="macos" hidden>
           <div class="dl-grid">
-            <a class="dl-card" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-macOS-arm64.dmg">
+            <a class="dl-card" data-file="Tally-macOS-arm64.dmg" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-macOS-arm64.dmg">
               <div class="dl-card-top">
                 <span class="dl-title">Apple Silicon</span>
                 <span class="dl-badge mono">arm64</span>
               </div>
               <p class="dl-desc">Native arm64 <span class="mono">Tally.app</span> bundle for Apple Silicon Macs running native Steam.</p>
-              <span class="dl-file mono">Tally-macOS-arm64.dmg</span>
+              <div class="dl-card-bottom">
+                <span class="dl-file mono">Tally-macOS-arm64.dmg</span>
+                <span class="dl-size mono" aria-hidden="true"></span>
+              </div>
             </a>
 
-            <a class="dl-card" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-macOS-x64.dmg">
+            <a class="dl-card" data-file="Tally-macOS-x64.dmg" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-macOS-x64.dmg">
               <div class="dl-card-top">
                 <span class="dl-title">Intel / Rosetta 2</span>
                 <span class="dl-badge mono">x64</span>
               </div>
               <p class="dl-desc">For Intel Macs or Apple Silicon Macs still running an <span class="mono">x86_64</span> Steam client.</p>
-              <span class="dl-file mono">Tally-macOS-x64.dmg</span>
+              <div class="dl-card-bottom">
+                <span class="dl-file mono">Tally-macOS-x64.dmg</span>
+                <span class="dl-size mono" aria-hidden="true"></span>
+              </div>
             </a>
           </div>
         </div>
@@ -171,31 +183,40 @@
         <!-- Linux Downloads -->
         <div class="dl-panel" data-os-panel="linux" hidden>
           <div class="dl-grid">
-            <a class="dl-card" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-Linux-x64.AppImage">
+            <a class="dl-card" data-file="Tally-Linux-x64.AppImage" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-Linux-x64.AppImage">
               <div class="dl-card-top">
                 <span class="dl-title">Linux x64 AppImage</span>
                 <span class="dl-badge mono">AppImage</span>
               </div>
               <p class="dl-desc">Make the file executable, then double-click to start Tally.</p>
-              <span class="dl-file mono">Tally-Linux-x64.AppImage</span>
+              <div class="dl-card-bottom">
+                <span class="dl-file mono">Tally-Linux-x64.AppImage</span>
+                <span class="dl-size mono" aria-hidden="true"></span>
+              </div>
             </a>
 
-            <a class="dl-card" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-Linux-x64.tar.gz">
+            <a class="dl-card" data-file="Tally-Linux-x64.tar.gz" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-Linux-x64.tar.gz">
               <div class="dl-card-top">
                 <span class="dl-title">Linux x64 Archive</span>
                 <span class="dl-badge mono">tar.gz</span>
               </div>
               <p class="dl-desc">Tarball containing <span class="mono">Tally</span> binary, desktop entry, icons, and GPLv3 license.</p>
-              <span class="dl-file mono">Tally-Linux-x64.tar.gz</span>
+              <div class="dl-card-bottom">
+                <span class="dl-file mono">Tally-Linux-x64.tar.gz</span>
+                <span class="dl-size mono" aria-hidden="true"></span>
+              </div>
             </a>
 
-            <a class="dl-card" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-Linux-arm64.tar.gz">
+            <a class="dl-card" data-file="Tally-Linux-arm64.tar.gz" href="https://github.com/efeartn/Tally/releases/latest/download/Tally-Linux-arm64.tar.gz">
               <div class="dl-card-top">
                 <span class="dl-title">Linux ARM64 Archive</span>
                 <span class="dl-badge mono">arm64</span>
               </div>
               <p class="dl-desc">Self-contained ARM64 Linux build with matching desktop entry and icons.</p>
-              <span class="dl-file mono">Tally-Linux-arm64.tar.gz</span>
+              <div class="dl-card-bottom">
+                <span class="dl-file mono">Tally-Linux-arm64.tar.gz</span>
+                <span class="dl-size mono" aria-hidden="true"></span>
+              </div>
             </a>
           </div>
         </div>
@@ -249,10 +270,26 @@
     </section>
   </main>
 
+  <dialog id="lightbox" aria-label="Screenshot preview">
+    <div class="lightbox-head">
+      <div class="lightbox-nav">
+        <button type="button" id="lightbox-prev" aria-label="Previous screenshot">←</button>
+        <span id="lightbox-title">Library</span>
+        <button type="button" id="lightbox-next" aria-label="Next screenshot">→</button>
+      </div>
+      <div class="lightbox-actions">
+        <a id="lightbox-open" href="assets/screenshots/library.png" target="_blank" rel="noopener noreferrer">Open PNG ↗</a>
+        <button type="button" id="lightbox-close" aria-label="Close preview">×</button>
+      </div>
+    </div>
+    <img id="lightbox-img" src="assets/screenshots/library.png" alt="Tally screenshot preview" width="1312" height="820" />
+    <p id="lightbox-caption"></p>
+  </dialog>
+
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="footer-brand">
-        <img src="assets/tally-64.png" alt="" width="20" height="20" />
+        <img src="assets/tally-64.png" alt="" width="20" height="20" decoding="async" />
         <span>Tally</span>
         <span class="pill-sep">·</span>
         <span class="footer-license">GNU GPLv3</span>

@@ -245,6 +245,42 @@ public sealed class IdlerCoordinator : IAsyncDisposable
         return updated;
     }
 
+    public bool ExtendAutoStopTimer(uint appId, TimeSpan delta)
+    {
+        if (delta.TotalSeconds <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(delta), "Extension duration must be positive.");
+        }
+
+        bool updated = false;
+        DateTimeOffset now = _timeProvider.UtcNow;
+
+        lock (_sessions)
+        {
+            if (_sessions.TryGetValue(appId, out var current))
+            {
+                DateTimeOffset baseTime = current.AutoStopAtUtc is { } existing && existing > now
+                    ? existing
+                    : now;
+                DateTimeOffset newStopAt = baseTime + delta;
+                TimeSpan totalAfter = newStopAt - current.StartedAtUtc;
+                _sessions[appId] = current with
+                {
+                    AutoStopAfter = totalAfter > TimeSpan.Zero ? totalAfter : delta,
+                    AutoStopAtUtc = newStopAt,
+                };
+                updated = true;
+            }
+        }
+
+        if (updated)
+        {
+            SessionsChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        return updated;
+    }
+
     public async Task<IReadOnlyList<uint>> CheckAutoStopTimersAsync(CancellationToken ct = default)
     {
         if (_disposed)

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -127,26 +128,33 @@ public sealed class CrossPlatformGameProcessGuard : IGameProcessGuard
         var entry = new PROCESSENTRY32W { dwSize = (uint)Marshal.SizeOf<PROCESSENTRY32W>() };
         if (NativeMethods.Process32First(snap, ref entry))
         {
-            char[] pathBuffer = new char[1024];
-            do
+            char[] pathBuffer = ArrayPool<char>.Shared.Rent(1024);
+            try
             {
-                int pid = unchecked((int)entry.th32ProcessID);
-                if (pid <= 4 || pid == currentPid || isOwnWorkerPid(pid))
+                do
                 {
-                    continue;
-                }
+                    int pid = unchecked((int)entry.th32ProcessID);
+                    if (pid <= 4 || pid == currentPid || isOwnWorkerPid(pid))
+                    {
+                        continue;
+                    }
 
-                string exeFile = entry.szExeFile ?? string.Empty;
-                string procName = Path.GetFileNameWithoutExtension(exeFile);
-                if (string.IsNullOrEmpty(procName) || SkippedSystemProcesses.Contains(procName))
-                {
-                    continue;
-                }
+                    string exeFile = entry.szExeFile ?? string.Empty;
+                    string procName = Path.GetFileNameWithoutExtension(exeFile);
+                    if (string.IsNullOrEmpty(procName) || SkippedSystemProcesses.Contains(procName))
+                    {
+                        continue;
+                    }
 
-                string? exePath = TryGetWindowsProcessExecutablePath(pid, pathBuffer);
-                snapshots.Add(new RunningProcessSnapshot(pid, procName, exePath));
+                    string? exePath = TryGetWindowsProcessExecutablePath(pid, pathBuffer);
+                    snapshots.Add(new RunningProcessSnapshot(pid, procName, exePath));
+                }
+                while (NativeMethods.Process32Next(snap, ref entry));
             }
-            while (NativeMethods.Process32Next(snap, ref entry));
+            finally
+            {
+                ArrayPool<char>.Shared.Return(pathBuffer);
+            }
         }
 
         return snapshots;

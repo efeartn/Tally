@@ -69,6 +69,28 @@ public sealed class IdlerCoordinatorTests
         Assert.Empty(supervisor.ActiveAppIds);
     }
 
+    [Fact]
+    public async Task ExtendAutoStopTimer_ExtendsExistingOrStartsCountdownAndValidatesDelta()
+    {
+        var supervisor = new FakeWorkerSupervisor();
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero));
+        await using var coordinator = new IdlerCoordinator(supervisor, clock);
+
+        Assert.False(coordinator.ExtendAutoStopTimer(999, TimeSpan.FromMinutes(30)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => coordinator.ExtendAutoStopTimer(440, TimeSpan.Zero));
+
+        await coordinator.StartIdlingAsync(440, "TF2", TimeSpan.FromMinutes(60));
+        await coordinator.StartIdlingAsync(620, "Portal 2", autoStopAfter: null);
+
+        clock.Advance(TimeSpan.FromMinutes(20));
+        Assert.True(coordinator.ExtendAutoStopTimer(440, TimeSpan.FromMinutes(30)));
+        Assert.True(coordinator.ExtendAutoStopTimer(620, TimeSpan.FromMinutes(30)));
+
+        var sessions = coordinator.GetActiveSessions().ToDictionary(s => s.AppId);
+        Assert.Equal(new DateTimeOffset(2026, 12, 1, 11, 30, 0, TimeSpan.Zero), sessions[440].AutoStopAtUtc);
+        Assert.Equal(new DateTimeOffset(2026, 12, 1, 10, 50, 0, TimeSpan.Zero), sessions[620].AutoStopAtUtc);
+    }
+
     private sealed class FakeTimeProvider(DateTimeOffset initialUtc) : ITimeProvider
     {
         public DateTimeOffset UtcNow { get; private set; } = initialUtc;

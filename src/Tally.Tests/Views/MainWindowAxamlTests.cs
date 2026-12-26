@@ -656,6 +656,59 @@ public sealed class MainWindowAxamlTests : IDisposable
         }
     }
 
+    [AvaloniaFact]
+    public Task Manager_PendingFilterInvertRevertAndIdlerExtendWork() =>
+        WithWindowAsync(async (window, vm) =>
+        {
+            await vm.OpenGameForManagementCommand.ExecuteAsync(400u);
+            window.UpdateLayout();
+
+            var pendingChip = window.FindControl<RadioButton>("PendingAchievementFilterChip")!;
+            Assert.False(pendingChip.IsVisible);
+
+            vm.FilteredAchievements[0].IsAchieved = true;
+            window.UpdateLayout();
+            Assert.True(pendingChip.IsVisible);
+            Assert.Equal("Pending (1)", pendingChip.Content);
+
+            pendingChip.IsChecked = true;
+            window.UpdateLayout();
+            Assert.Single(vm.FilteredAchievements);
+
+            vm.AchievementFilter = AchievementFilterKind.All;
+            vm.IsAchievementSelectMode = true;
+            vm.FilteredAchievements[0].IsSelectedForBatch = true;
+            window.UpdateLayout();
+            var invertBtn = window.FindControl<Button>("InvertAchievementSelectionButton")!;
+            invertBtn.Command!.Execute(null);
+            Assert.False(vm.FilteredAchievements[0].IsSelectedForBatch);
+            Assert.True(vm.FilteredAchievements[1].IsSelectedForBatch);
+
+            vm.RevertAchievementCommand.Execute(vm.FilteredAchievements[0]);
+            Assert.False(vm.HasPendingAchievements);
+            Assert.False(pendingChip.IsVisible);
+
+            vm.ManagerSubTab = ManagerSubTabKind.Stats;
+            window.UpdateLayout();
+            var statInput = Assert.Single(window.GetVisualDescendants().OfType<TextBox>(), t => t.DataContext is StatItemViewModel);
+            var statRevertBtn = Assert.Single(window.GetVisualDescendants().OfType<Button>(), b => Equals(b.Content, "↺"));
+            Assert.False(statRevertBtn.IsEffectivelyVisible);
+            statInput.Text = "99";
+            window.UpdateLayout();
+            Assert.True(statRevertBtn.IsEffectivelyVisible);
+            statRevertBtn.Command!.Execute(statRevertBtn.CommandParameter);
+            window.UpdateLayout();
+            Assert.False(statRevertBtn.IsEffectivelyVisible);
+            Assert.Equal("10", statInput.Text);
+
+            vm.ActiveSection = AppSection.Idler;
+            await vm.ToggleIdleGameCommand.ExecuteAsync(400u);
+            window.UpdateLayout();
+            var extendBtn = Assert.Single(window.GetVisualDescendants().OfType<Button>(), b => Equals(b.Content, "+30m"));
+            extendBtn.Command!.Execute(extendBtn.CommandParameter);
+            Assert.NotNull(vm.ActiveIdlerSessions[0].AutoStopAtUtc);
+        });
+
     public void Dispose()
     {
         try

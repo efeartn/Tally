@@ -24,7 +24,9 @@ public sealed record AppSettings(
     IReadOnlyList<uint>? FavoriteAppIds = null,
     IReadOnlyList<uint>? HiddenAppIds = null,
     IReadOnlyList<IdlerPreset>? IdlerPresets = null,
-    string AchievementSort = "Default");
+    string AchievementSort = "Default",
+    string LibrarySort = "Default",
+    int DefaultAutoStopMinutes = 0);
 
 /// <summary>
 /// Lightweight local JSON settings persisted under the per-user Tally data directory.
@@ -65,9 +67,24 @@ public sealed class AppSettingsStore
             {
                 loaded = loaded with { IdlerPresets = loaded.IdlerPresets.Where(p => p is not null).ToArray() };
             }
-            return string.IsNullOrWhiteSpace(loaded.AccentPreset)
-                ? loaded with { AccentPreset = "Indigo" }
-                : loaded;
+            int clampedAutoStop = Math.Clamp(loaded.DefaultAutoStopMinutes, 0, 1440);
+            string normalizedAccent = string.IsNullOrWhiteSpace(loaded.AccentPreset) ? "Indigo" : loaded.AccentPreset;
+            string normalizedAchSort = string.IsNullOrWhiteSpace(loaded.AchievementSort) ? "Default" : loaded.AchievementSort;
+            string normalizedLibSort = string.IsNullOrWhiteSpace(loaded.LibrarySort) ? "Default" : loaded.LibrarySort;
+            if (clampedAutoStop != loaded.DefaultAutoStopMinutes ||
+                normalizedAccent != loaded.AccentPreset ||
+                normalizedAchSort != loaded.AchievementSort ||
+                normalizedLibSort != loaded.LibrarySort)
+            {
+                loaded = loaded with
+                {
+                    AccentPreset = normalizedAccent,
+                    AchievementSort = normalizedAchSort,
+                    LibrarySort = normalizedLibSort,
+                    DefaultAutoStopMinutes = clampedAutoStop,
+                };
+            }
+            return loaded;
         }
         catch
         {

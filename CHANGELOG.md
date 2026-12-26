@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.8.0] - 2026-12-26
+
+Faster VDF parsing, sharper review workflows for pending changes, quick clipboard & install-folder actions, `+30m` idler extensions, and an interactive screenshot lightbox on the website.
+
+### Added
+- **Pending Filter, Invert Selection & Per-Row Revert:** Filter staged achievements with the new `Pending (N)` chip, invert selections in Select Mode, and revert individual pending achievement edits (right-click) or stat edits (`↺` button) without discarding other changes.
+- **Clipboard & Install Folder Actions:** Right-click any Library game to **Copy AppID** or **Open Install Folder** (when installed), click the `#AppID` badge in Manager to copy it, and right-click achievements to copy their title or API ID.
+- **Idler Timer Extensions & Persisted Preferences:** Extend any running idle session by **+30m** directly from its card. Tally now persists your **Library Sort** order and **Default Auto-Stop Timer** across restarts.
+- **Website Lightbox & Interactive Downloads:** Open full-size screenshots in a keyboard-accessible lightbox with Prev/Next navigation, preload inactive preview tabs in the background, click any download card to switch its SHA-256 verification command, and display live package sizes from GitHub Releases.
+
+### Improved
+- **Zero-Allocation VDF Fast Path:** Unescaped quoted strings in `TextVdfParser` now slice directly without allocating a `StringBuilder`.
+- **O(N) Commits & Smarter Quick Switcher:** Switched post-commit syncing and game lookups to `O(1)` dictionary maps, pooled Windows process path buffers via `ArrayPool<char>.Shared`, pre-sized artwork download streams from `Content-Length`, and updated `Ctrl+K` to hide hidden apps while ranking exact AppID and prefix matches first.
+- **Linux AppImage Metadata:** Included `tally.appdata.xml` alongside the reverse-DNS metainfo file to satisfy `appimagetool` AppStream checks cleanly.
+
+### Fixed
+- **Drip Unlock Pause Recovery:** Preserved the current achievement index and avoided re-rolling a full delay when resuming after a safety pause (offline Steam or running game).
+- **Idler Header Continuity & Rapid Artwork Recycle:** Reused cached active-session header paths when updating auto-stop timers, and guarded rapid `ArtworkImage` cancellation against disposed token sources.
+
 ## [0.7.0] - 2026-12-24
 
 Tally now opens its window before scanning the Steam library. Search and navigation stay available while games and covers load.
@@ -200,6 +219,7 @@ Initial public open-source release of **Tally** (**GNU GPLv3**).
 - **Achievement & Stats Manager:** Search, filters, Reveal Hidden, Unlock All / Lock All / Reset Stats, dirty-state staging with Commit/Discard, numeric stat editor, and `Ctrl+K` quick switcher.
 - **Multi-Game Idler & Safety Guard:** Idle up to 32 apps concurrently with live elapsed timers, auto-stop timers, System Tray controls, running-game/VAC guard, and automated CI + GitHub Release pipeline.
 
+[0.8.0]: https://github.com/efeartn/Tally/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/efeartn/Tally/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/efeartn/Tally/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/efeartn/Tally/compare/v0.5.2...v0.6.0

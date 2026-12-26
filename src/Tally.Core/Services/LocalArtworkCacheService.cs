@@ -41,7 +41,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
         _httpClient.MaxResponseContentBufferSize = MaxImageBytes;
         if (messageHandler is null)
         {
-            string version = typeof(LocalArtworkCacheService).Assembly.GetName().Version?.ToString(3) ?? "0.7.0";
+            string version = typeof(LocalArtworkCacheService).Assembly.GetName().Version?.ToString(3) ?? "0.8.0";
             _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd($"Tally/{version} (+https://github.com/efeartn/Tally)");
         }
     }
@@ -414,7 +414,10 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
             }
 
             await using var remoteStream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-            using var ms = new MemoryStream();
+            int initialCapacity = response.Content.Headers.ContentLength is { } len && len > 0
+                ? (int)Math.Clamp(len, 4096, 262144)
+                : 32768;
+            using var ms = new MemoryStream(initialCapacity);
             byte[] buffer = ArrayPool<byte>.Shared.Rent(16384);
             try
             {

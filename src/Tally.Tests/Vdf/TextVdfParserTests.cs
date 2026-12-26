@@ -51,4 +51,17 @@ public sealed class TextVdfParserTests
         Assert.Throws<FormatException>(() => TextVdfParser.Parse("\"Root\"\n{\n\t\"k\" \"unterminated\n}"));
         Assert.Throws<FormatException>(() => TextVdfParser.Parse("\"Root\" { } }"));
     }
+
+    [Fact]
+    public void Parse_MixedUnescapedAndEscapedQuotedStrings_TracksLineAndColumn()
+    {
+        const string vdf = "\"Root\"\n{\n\t\"plain\" \"simple value\"\n\t\"esc\" \"a\\nb\\tc\\r\\\\d\\x\\\"e\\\"\"\n\t\"multi\" \"line1\nline2\"\n}";
+        var root = TextVdfParser.Parse(vdf)["Root"]!;
+        Assert.Equal("simple value", root["plain"]!.Value);
+        Assert.Equal("a\nb\tc\r\\d\\x\"e\"", root["esc"]!.Value);
+        Assert.Equal("line1\nline2", root["multi"]!.Value);
+
+        var ex = Assert.Throws<FormatException>(() => TextVdfParser.Parse("\"Root\"\n{\n\t\"k\" \"v1\nv2\" } }"));
+        Assert.Contains("line 4", ex.Message);
+    }
 }

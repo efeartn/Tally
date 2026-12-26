@@ -619,6 +619,116 @@ public sealed class MainViewModelFeaturesTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task V080Features_PersistSortTimerCopyFolderPendingRevertQuickSwitcherAndHeaderContinuity()
+    {
+        string installDir = Path.Combine(_rootDir, "steamapps", "common", "TF2");
+        Directory.CreateDirectory(installDir);
+        string manifest440 = "\"AppState\" { \"appid\" \"440\" \"name\" \"Team Fortress 2\" \"installdir\" \"TF2\" \"LastPlayed\" \"1700000000\" }";
+        string manifest620 = "\"AppState\" { \"appid\" \"620\" \"name\" \"Portal 2\" \"installdir\" \"Portal2\" \"LastPlayed\" \"1700000100\" }";
+        string manifest730 = "\"AppState\" { \"appid\" \"730\" \"name\" \"Counter-Strike 2\" \"installdir\" \"CS2\" \"LastPlayed\" \"1700000200\" }";
+        File.WriteAllText(Path.Combine(_rootDir, "steamapps", "appmanifest_440.acf"), manifest440);
+        File.WriteAllText(Path.Combine(_rootDir, "steamapps", "appmanifest_620.acf"), manifest620);
+        File.WriteAllText(Path.Combine(_rootDir, "steamapps", "appmanifest_730.acf"), manifest730);
+
+        string settingsPath = Path.Combine(_rootDir, "v080_settings.json");
+        string? copied = null;
+        string? openedFolder = null;
+        var supervisor = new FakeWorkerSupervisor();
+        await using var idler = new IdlerCoordinator(supervisor);
+        using var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "art"), new StubHttpHandler(_ => new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)));
+        var store = new AppSettingsStore(settingsPath);
+        using var vm = new MainViewModel(
+            new FakeSteamLocator(_rootDir),
+            new SteamLibraryScanner(),
+            supervisor,
+            idler,
+            new FakeProcessGuard(),
+            artwork,
+            metadataCache: new LocalMetadataCache(Path.Combine(_rootDir, "meta.json")),
+            settingsStore: store,
+            searchDebounceMs: 0,
+            openExternal: path => openedFolder = path,
+            copyToClipboard: text => { copied = text; return Task.CompletedTask; });
+
+        await vm.InitializeAsync();
+
+        // Persist LibrarySort & DefaultAutoStopMinutes
+        vm.SetLibrarySortCommand.Execute("Name");
+        vm.SetDefaultAutoStopMinutesCommand.Execute("120");
+        var saved = store.Load();
+        Assert.Equal("Name", saved.LibrarySort);
+        Assert.Equal(120, saved.DefaultAutoStopMinutes);
+
+        // Copy AppID & Open Install Folder
+        await vm.CopyAppIdCommand.ExecuteAsync(440u);
+        Assert.Equal("440", copied);
+        vm.OpenGameInstallFolderCommand.Execute(440u);
+        Assert.Equal(installDir, openedFolder);
+
+        // Missing folder shows error banner without crashing
+        vm.OpenGameInstallFolderCommand.Execute(620u);
+        Assert.Contains("Install folder not found", vm.ErrorBannerText);
+        vm.DismissErrorBannerCommand.Execute(null);
+
+        // Quick Switcher hides hidden apps, puts favorites first, ranks prefix ahead of substring, allows exact AppID
+        vm.ToggleFavoriteGameCommand.Execute(440u);
+        vm.ToggleHideGameCommand.Execute(730u);
+        vm.OpenQuickSwitcherCommand.Execute(null);
+        Assert.Equal(440u, vm.QuickSwitcherResults[0].AppId);
+        Assert.DoesNotContain(vm.QuickSwitcherResults, r => r.AppId == 730u);
+        vm.QuickSwitcherQuery = "730";
+        Assert.Equal(730u, vm.QuickSwitcherResults[0].AppId);
+        Assert.True(vm.QuickSwitcherResults[0].IsManualEntry);
+        vm.CloseQuickSwitcherCommand.Execute(null);
+
+        // Reload into a fresh VM to confirm persistence across restarts
+        using var vm2 = new MainViewModel(
+            new FakeSteamLocator(_rootDir),
+            new SteamLibraryScanner(),
+            supervisor,
+            idler,
+            new FakeProcessGuard(),
+            artwork,
+            metadataCache: new LocalMetadataCache(Path.Combine(_rootDir, "meta.json")),
+            settingsStore: store,
+            searchDebounceMs: 0);
+        Assert.Equal(LibrarySortKind.Name, vm2.LibrarySort);
+        Assert.Equal(120, vm2.SelectedDefaultAutoStopMinutes);
+
+        // Pending filter, Invert, RevertAchievement & RevertStat
+        await vm.OpenGameForManagementCommand.ExecuteAsync(440u);
+        vm.FilteredAchievements[0].IsAchieved = true;
+        vm.FilteredStats[0].EditValueText = "50";
+        Assert.Equal(1, vm.PendingAchievementCount);
+        Assert.Equal("Pending (1)", vm.PendingFilterChipText);
+        Assert.True(vm.ShowPendingAchievementFilter);
+        vm.AchievementFilter = AchievementFilterKind.Pending;
+        Assert.Single(vm.FilteredAchievements);
+
+        // Revert single achievement without touching pending stat
+        vm.RevertAchievementCommand.Execute(vm.FilteredAchievements[0]);
+        Assert.Equal(0, vm.PendingAchievementCount);
+        Assert.True(vm.HasPendingChanges);
+        vm.RevertStatCommand.Execute(vm.FilteredStats[0]);
+        Assert.False(vm.HasPendingChanges);
+
+        // Invert selection
+        vm.AchievementFilter = AchievementFilterKind.All;
+        vm.IsAchievementSelectMode = true;
+        vm.FilteredAchievements[0].IsSelectedForBatch = true;
+        vm.InvertAchievementSelectionCommand.Execute(null);
+        Assert.False(vm.FilteredAchievements[0].IsSelectedForBatch);
+        Assert.True(vm.FilteredAchievements[1].IsSelectedForBatch);
+
+        // Header path preserved across timer update for manual AppID session
+        await vm.ToggleIdleGameCommand.ExecuteAsync(999999u);
+        vm.ActiveIdlerSessions[0].HeaderImagePath = "cached_manual.jpg";
+        vm.ActiveIdlerSessions[0].ExtendAutoStopMinutesCommand.Execute("30");
+        Assert.Equal("cached_manual.jpg", vm.ActiveIdlerSessions[0].HeaderImagePath);
+        Assert.NotNull(vm.ActiveIdlerSessions[0].AutoStopAtUtc);
+    }
+
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

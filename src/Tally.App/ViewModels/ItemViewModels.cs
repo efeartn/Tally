@@ -34,6 +34,7 @@ public sealed partial class GameItemViewModel : ObservableObject
     public uint AppId { get; }
     public bool IsInstalled { get; }
     public string? InstallPath { get; }
+    public bool CanOpenInstallFolder => IsInstalled && !string.IsNullOrWhiteSpace(InstallPath);
     public bool HasLocalSchema { get; }
     public string PlaytimeText { get; }
     public string PlaytimeTooltip { get; }
@@ -329,10 +330,14 @@ public sealed partial class StatItemViewModel : ObservableObject
     private string _editValueText;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRevert))]
     private bool _isDirty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRevert))]
     private string? _validationError;
+
+    public bool CanRevert => IsDirty || !string.IsNullOrWhiteSpace(ValidationError);
 
     partial void OnEditValueTextChanged(string value)
     {
@@ -395,8 +400,12 @@ public sealed partial class StatItemViewModel : ObservableObject
 public sealed partial class IdlerSessionViewModel : ObservableObject
 {
     private readonly Action<uint, TimeSpan?>? _onUpdateAutoStop;
+    private readonly Action<uint, TimeSpan>? _onExtendAutoStop;
 
-    public IdlerSessionViewModel(IdlerSession session, Action<uint, TimeSpan?>? onUpdateAutoStop = null)
+    public IdlerSessionViewModel(
+        IdlerSession session,
+        Action<uint, TimeSpan?>? onUpdateAutoStop = null,
+        Action<uint, TimeSpan>? onExtendAutoStop = null)
     {
         AppId = session.AppId;
         GameName = session.GameName;
@@ -404,6 +413,7 @@ public sealed partial class IdlerSessionViewModel : ObservableObject
         AutoStopAtUtc = session.AutoStopAtUtc;
         AutoStopAfter = session.AutoStopAfter;
         _onUpdateAutoStop = onUpdateAutoStop;
+        _onExtendAutoStop = onExtendAutoStop;
     }
 
     public uint AppId { get; }
@@ -436,6 +446,15 @@ public sealed partial class IdlerSessionViewModel : ObservableObject
         {
             TimeSpan? duration = mins > 0 ? TimeSpan.FromMinutes(mins) : null;
             _onUpdateAutoStop?.Invoke(AppId, duration);
+        }
+    }
+
+    [RelayCommand]
+    private void ExtendAutoStopMinutes(string minutesStr)
+    {
+        if (int.TryParse(minutesStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out int mins) && mins > 0)
+        {
+            _onExtendAutoStop?.Invoke(AppId, TimeSpan.FromMinutes(mins));
         }
     }
 

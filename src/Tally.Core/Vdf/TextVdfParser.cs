@@ -227,19 +227,27 @@ public static class TextVdfParser
         private string ReadQuotedString(int startLine, int startCol)
         {
             Advance(); // consume opening quote
-            var sb = new StringBuilder();
+            int contentStart = _index;
+            StringBuilder? sb = null;
 
             while (_index < _text.Length)
             {
                 char ch = _text[_index];
                 if (ch == '"')
                 {
+                    int contentEnd = _index;
                     Advance();
-                    return sb.ToString();
+                    return sb is not null ? sb.ToString() : _text[contentStart..contentEnd];
                 }
 
                 if (ch == '\\')
                 {
+                    sb ??= new StringBuilder(_text.Length - contentStart);
+                    if (sb.Length == 0 && _index > contentStart)
+                    {
+                        sb.Append(_text, contentStart, _index - contentStart);
+                    }
+
                     Advance();
                     if (_index >= _text.Length)
                     {
@@ -273,7 +281,7 @@ public static class TextVdfParser
                     continue;
                 }
 
-                sb.Append(ch);
+                sb?.Append(ch);
                 Advance();
             }
 

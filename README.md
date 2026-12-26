@@ -67,10 +67,10 @@ sha256sum Tally-Linux-x64.AppImage
 
 | View | What you can do |
 | --- | --- |
-| **Library** | Switch between covers and a compact list, sort by playtime, pin favorites, and hide apps locally. Right-click a game for actions or middle-click to toggle idling. |
-| **Manager** | Filter locked, unlocked, or hidden achievements. Use **Select** for batch edits, review numeric stats, or **Import** a JSON backup into pending changes. Protected rows stay read-only. |
+| **Library** | Switch between covers and a compact list, sort by playtime (persisted), pin favorites, and hide apps locally. Right-click a game to copy its AppID, open its install folder, or open the Store page; middle-click to toggle idling. |
+| **Manager** | Filter locked, unlocked, hidden, or pending achievements. Use **Select** (with **Invert**) for batch edits, revert single rows, copy titles/API IDs, review numeric stats, or **Import** a JSON backup into pending changes. |
 | **Drip Unlock** | Choose selected, pending, filtered, or all locked achievements. Set a randomized delay, shuffle the queue, and pause or stop it as needed. |
-| **Idler** | Save groups as presets, set timers per session, and stop all sessions from the tray. **Select All** fills available slots from the filtered list, up to 32 active games. |
+| **Idler** | Save groups as presets, persist your default timer, extend active sessions by **+30m**, and stop all sessions from the tray. **Select All** fills available slots from the filtered list, up to 32 active games. |
 | **Settings** | Choose an accent, change close and tray behavior, manage artwork caches, and toggle automatic updates. **Low-RAM & Lite Mode** reduces image sizes and cache limits and disables blur, shadows, and transitions. |
 
 ### Screenshots

@@ -31,6 +31,7 @@ public enum AchievementFilterKind
     Locked,
     Unlocked,
     Hidden,
+    Pending,
 }
 
 public enum AchievementSortKind
