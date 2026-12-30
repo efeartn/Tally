@@ -41,7 +41,7 @@ public sealed class LocalArtworkCacheService : IArtworkCacheService, IDisposable
         _httpClient.MaxResponseContentBufferSize = MaxImageBytes;
         if (messageHandler is null)
         {
-            string version = typeof(LocalArtworkCacheService).Assembly.GetName().Version?.ToString(3) ?? "0.8.0";
+            string version = typeof(LocalArtworkCacheService).Assembly.GetName().Version?.ToString(3) ?? "0.9.0";
             _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd($"Tally/{version} (+https://github.com/efeartn/Tally)");
         }
     }

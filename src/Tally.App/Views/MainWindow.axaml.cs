@@ -171,6 +171,29 @@ public sealed partial class MainWindow : Window
                 vm.HandleEscapeCommand.Execute(null);
                 e.Handled = true;
             }
+            else if (e.Source is Visual src && src.FindAncestorOfType<TextBox>(includeSelf: true) is { } tb)
+            {
+                if (tb == LibrarySearchBox && !string.IsNullOrEmpty(vm.LibrarySearchQuery))
+                {
+                    vm.ClearLibrarySearchCommand.Execute(null);
+                    e.Handled = true;
+                }
+                else if (tb == AchievementSearchBox && !string.IsNullOrEmpty(vm.AchievementSearchQuery))
+                {
+                    vm.AchievementSearchQuery = string.Empty;
+                    e.Handled = true;
+                }
+                else if (tb == StatsSearchBox && !string.IsNullOrEmpty(vm.StatsSearchQuery))
+                {
+                    vm.ClearStatsSearchCommand.Execute(null);
+                    e.Handled = true;
+                }
+                else if (tb == IdlerPickerSearchBox && !string.IsNullOrEmpty(vm.IdlerPickerSearchQuery))
+                {
+                    vm.ClearIdlerPickerSearchCommand.Execute(null);
+                    e.Handled = true;
+                }
+            }
             return;
         }
 
@@ -391,7 +414,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (sender == LibraryManualAppIdBox || sender == EmptyManagerAppIdBox)
+        if (sender == EmptyManagerAppIdBox)
         {
             vm.LoadManualAppIdCommand.Execute(null);
             e.Handled = true;

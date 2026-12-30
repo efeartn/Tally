@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO;
@@ -65,7 +66,7 @@ public sealed class WindowsSteamLocator : ISteamLocator
 
         var install = LocateInstallation();
         int rawPid = ReadRegistryInt32(NativeMethods.HKEY_CURRENT_USER, ActiveProcessSubKey, "pid");
-        uint activeUserId = ReadRegistryUInt32(NativeMethods.HKEY_CURRENT_USER, ActiveProcessSubKey, "ActiveUser");
+        uint activeUserId = install?.ActiveUserId ?? ReadRegistryUInt32(NativeMethods.HKEY_CURRENT_USER, ActiveProcessSubKey, "ActiveUser");
         bool isRunning = false;
         int? livePid = null;
 
@@ -87,9 +88,16 @@ public sealed class WindowsSteamLocator : ISteamLocator
                         using var limited = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, rawPid);
                         if (!limited.IsInvalid)
                         {
-                            var buf = new char[512];
-                            int size = buf.Length;
-                            exited = !NativeMethods.QueryFullProcessImageName(limited, 0, buf, ref size);
+                            char[] buf = ArrayPool<char>.Shared.Rent(512);
+                            try
+                            {
+                                int size = buf.Length;
+                                exited = !NativeMethods.QueryFullProcessImageName(limited, 0, buf, ref size);
+                            }
+                            finally
+                            {
+                                ArrayPool<char>.Shared.Return(buf);
+                            }
                         }
                     }
 

@@ -709,6 +709,33 @@ public sealed class MainWindowAxamlTests : IDisposable
             Assert.NotNull(vm.ActiveIdlerSessions[0].AutoStopAtUtc);
         });
 
+    [AvaloniaFact]
+    public Task LibraryAndIdler_StreamlinedControlsEscClearAndDisabledIdlingCheckboxWork() =>
+        WithWindowAsync(async (window, vm) =>
+        {
+            Assert.Null(window.FindControl<TextBox>("LibraryManualAppIdBox"));
+            Assert.NotNull(window.FindControl<Button>("ClearMemoryButton"));
+            Assert.NotNull(window.FindControl<Button>("ClearDiskButton"));
+
+            var searchBox = window.FindControl<TextBox>("LibrarySearchBox")!;
+            vm.LibrarySearchQuery = "Portal";
+            searchBox.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.Escape,
+                Source = searchBox,
+            });
+            Assert.Equal(string.Empty, vm.LibrarySearchQuery);
+
+            vm.ActiveSection = AppSection.Idler;
+            await vm.ToggleIdleGameCommand.ExecuteAsync(400u);
+            window.UpdateLayout();
+            var pickerCheckbox = Assert.Single(
+                window.GetVisualDescendants().OfType<CheckBox>(),
+                c => c.DataContext is GameItemViewModel g && g.AppId == 400u);
+            Assert.False(pickerCheckbox.IsEnabled);
+        });
+
     public void Dispose()
     {
         try

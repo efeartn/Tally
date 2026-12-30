@@ -292,19 +292,6 @@
                                              ToolTip.Tip="Compact list view">
                                     <Path Classes="icon" Data="{StaticResource Icon.List}" Stroke="{Binding $parent[RadioButton].Foreground}" Width="13" Height="13" />
                                 </RadioButton>
-
-                                <Border Width="1" Height="18" Background="{StaticResource BorderSubtleBrush}" Margin="4,0" />
-
-                                <TextBox x:Name="LibraryManualAppIdBox"
-                                         Classes="ray-input"
-                                         Width="86"
-                                         Text="{Binding ManualAppIdText}"
-                                         Watermark="AppID"
-                                         KeyDown="OnInputSubmitKeyDown" />
-                                <Button Classes="ray-btn ray-accent-subtle"
-                                        Command="{Binding LoadManualAppIdCommand}"
-                                        Content="Load"
-                                        Padding="10,6" />
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -821,6 +808,8 @@
                                         <DataTemplate x:DataType="vm:AchievementItemViewModel">
                                             <Border Classes="game-card"
                                                     Classes.batch-selected="{Binding IsSelectedForBatch}"
+                                                    Classes.pending-edit="{Binding IsDirty}"
+                                                    Classes.readonly="{Binding IsProtected}"
                                                     Margin="0,0,0,7"
                                                     Padding="12,10"
                                                     PointerPressed="OnAchievementRowPointerPressed">
@@ -1116,7 +1105,6 @@
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                                     <Button Classes="ray-btn ray-ghost" Command="{Binding ExtendAutoStopMinutesCommand}" CommandParameter="30" Content="+30m" FontSize="11" Padding="6,4" ToolTip.Tip="Extend auto-stop timer by 30 minutes" />
-                                                    <Button Classes="ray-btn ray-ghost" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="60" Content="1h" FontSize="11" Padding="6,4" ToolTip.Tip="Set 1h auto-stop timer" />
                                                     <Button Classes="ray-btn ray-ghost" Command="{Binding SetAutoStopMinutesCommand}" CommandParameter="0" Content="∞" FontSize="11" Padding="6,4" ToolTip.Tip="Remove auto-stop timer" />
                                                     <Button Classes="ray-btn ray-ghost"
                                                             Command="{Binding $parent[views:MainWindow].ViewModel.OpenGameForManagementCommand}"
@@ -1193,9 +1181,10 @@
                                 <ListBox Classes="plain-items" ItemsSource="{Binding FilteredIdlerPickerGames}">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate x:DataType="vm:GameItemViewModel">
-                                            <Border Classes="game-card" Margin="0,0,0,6" Padding="10,7" PointerPressed="OnIdlerPickerRowPointerPressed">
+                                            <Border Classes="game-card" Classes.idling-row="{Binding IsIdling}" Margin="0,0,0,6" Padding="10,7" PointerPressed="OnIdlerPickerRowPointerPressed">
                                                 <Grid ColumnDefinitions="Auto,68,*,Auto">
                                                     <CheckBox Grid.Column="0" Classes="ray-check"
+                                                              IsEnabled="{Binding IsIdling, Converter={StaticResource InverseBoolConverter}}"
                                                               IsChecked="{Binding IsSelectedForIdle, Mode=OneWay}"
                                                               Command="{Binding $parent[views:MainWindow].ViewModel.TogglePickerGameSelectionCommand}"
                                                               CommandParameter="{Binding .}"
@@ -1340,10 +1329,15 @@
                                             <TextBlock x:Name="DiskArtworkSize" Grid.Column="1" Text="{Binding DiskArtworkSizeText}"
                                                        FontSize="12" FontFamily="{StaticResource MonoFont}" Foreground="{DynamicResource AccentTextBrush}" />
                                         </Grid>
-                                        <Button x:Name="ClearMemoryButton" Classes="ray-btn" Command="{Binding ClearImageCacheCommand}" HorizontalAlignment="Stretch" Content="Clear Artwork Memory Cache" />
-                                        <Button x:Name="ClearDiskButton" Classes="ray-btn" Command="{Binding ClearDiskArtworkCacheCommand}" HorizontalAlignment="Stretch" Content="Clear Disk Artwork Cache"
-                                                ToolTip.Tip="Remove downloaded headers and achievement icons from Tally. Settings and metadata are kept." />
-                                        <Button x:Name="OpenAppDataButton" Classes="ray-btn" Command="{Binding OpenAppDataFolderCommand}" HorizontalAlignment="Stretch" Content="Open AppData Folder" />
+                                        <Grid ColumnDefinitions="*,8,*">
+                                            <Button x:Name="ClearMemoryButton" Grid.Column="0" Classes="ray-btn" Command="{Binding ClearImageCacheCommand}"
+                                                    HorizontalAlignment="Stretch" Content="Clear Memory" ToolTip.Tip="Clear decoded artwork from RAM" />
+                                            <Button x:Name="ClearDiskButton" Grid.Column="2" Classes="ray-btn" Command="{Binding ClearDiskArtworkCacheCommand}"
+                                                    HorizontalAlignment="Stretch" Content="Clear Disk"
+                                                    ToolTip.Tip="Remove downloaded headers and achievement icons from Tally. Settings and metadata are kept." />
+                                        </Grid>
+                                        <Button x:Name="OpenAppDataButton" Classes="ray-btn ray-ghost" Command="{Binding OpenAppDataFolderCommand}"
+                                                HorizontalAlignment="Stretch" Content="Open AppData Folder" />
                                         <TextBlock Text="{Binding StorageStatusText}" IsVisible="{Binding StorageStatusText, Converter={StaticResource NullToFalseConverter}}"
                                                    FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
                                     </StackPanel>

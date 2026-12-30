@@ -242,7 +242,7 @@ public static class TextVdfParser
 
                 if (ch == '\\')
                 {
-                    sb ??= new StringBuilder(_text.Length - contentStart);
+                    sb ??= new StringBuilder(Math.Max(32, (_index - contentStart) + 32));
                     if (sb.Length == 0 && _index > contentStart)
                     {
                         sb.Append(_text, contentStart, _index - contentStart);

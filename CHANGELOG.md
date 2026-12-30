@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.9.0] - 2026-12-30
+
+Streamlined UI, dead-code removal, honest control states, higher muted-text contrast, and a VDF parser allocation fix.
+
+### Removed
+- **Redundant Library AppID Box & Dead Resources:** Removed the duplicate inline AppID box and Load button from the Library toolbar (use `Ctrl+K` or the empty Manager view), removed the redundant `1h` quick button on active Idler session cards (keeping `+30m`, `∞`, `Manage`, and `Stop`), and pruned unused icons, converters, brushes, styles, commands, and properties across `Tally.App`.
+
+### Improved
+- **Cleaner Visual Hierarchy & Row States:** Placed **Clear Memory** and **Clear Disk** side-by-side in Settings with a ghost **Open AppData Folder** button below; lifted `TextMutedBrush` contrast (`#7E889B`); added keyboard `:focus-visible` accent outlines; tinted pending achievement rows with an accent hairline; styled protected achievement rows and active idling picker rows honestly (disabled picker checkboxes, no hover lift); and formatted auto-stop labels cleanly (`Off`, `30m`, `1h`, `1h 30m`).
+- **Hot-Path Optimizations:** Replaced multi-pass LINQ counts in `MainViewModel` and `MainViewModel.Library` with single-pass loops, skipped redundant dictionary allocations in `SyncIdlerSessions`, pooled the elevated Windows Steam path buffer in `WindowsSteamLocator`, avoided duplicate `ActiveUser` registry reads, and parsed schema AppIDs with `ReadOnlySpan<char>`.
+
+### Fixed
+- **VDF Escaped-String Over-Allocation:** Fixed `TextVdfParser.ReadQuotedString` pre-allocating a `StringBuilder` sized to the entire remaining file whenever a quoted string contained an escape sequence.
+- **Disabled Empty-State Actions & Accurate Counts:** Properly disabled `Stop All`, Idler `Clear`, and Select Mode `Clear` when nothing applies; reset `Pending` achievement filter when switching games; guarded `ToggleAchievementItem` while loading; counted only newly-staged changes in `BatchUnlockSelected` / `BatchLockSelected`; and allowed `Esc` to clear focused search boxes.
+
 ## [0.8.0] - 2026-12-26
 
 Faster VDF parsing, sharper review workflows for pending changes, quick clipboard & install-folder actions, `+30m` idler extensions, and an interactive screenshot lightbox on the website.
@@ -218,6 +233,7 @@ Initial public open-source release of **Tally** (**GNU GPLv3**).
 - **Achievement & Stats Manager:** Search, filters, Reveal Hidden, Unlock All / Lock All / Reset Stats, dirty-state staging with Commit/Discard, numeric stat editor, and `Ctrl+K` quick switcher.
 - **Multi-Game Idler & Safety Guard:** Idle up to 32 apps concurrently with live elapsed timers, auto-stop timers, System Tray controls, running-game/VAC guard, and automated CI + GitHub Release pipeline.
 
+[0.9.0]: https://github.com/efeartn/Tally/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/efeartn/Tally/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/efeartn/Tally/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/efeartn/Tally/compare/v0.6.0...v0.6.1

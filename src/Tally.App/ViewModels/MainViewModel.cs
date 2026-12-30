@@ -383,12 +383,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _suppressBatchSelectionCountUpdate;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelectedBatchAchievements))]
+    [NotifyPropertyChangedFor(nameof(HasSelectedBatch))]
     [NotifyPropertyChangedFor(nameof(BatchUnlockButtonText))]
     [NotifyPropertyChangedFor(nameof(BatchLockButtonText))]
     [NotifyPropertyChangedFor(nameof(BatchSelectionSummaryText))]
     [NotifyCanExecuteChangedFor(nameof(BatchUnlockSelectedCommand))]
     [NotifyCanExecuteChangedFor(nameof(BatchLockSelectedCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearAchievementSelectionCommand))]
     private int _selectedBatchCount;
 
     [ObservableProperty]
@@ -405,12 +406,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private int _unlockedAchievementCount;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasAnyAchievements))]
     [NotifyPropertyChangedFor(nameof(HasNoAchievementsLoaded))]
     private int _totalAchievementCount;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasAnyStats))]
     [NotifyPropertyChangedFor(nameof(HasNoStatsLoaded))]
     private int _totalStatCount;
 
@@ -419,9 +418,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _hasFilteredStatsEmpty;
-
-    public bool HasAnyAchievements => TotalAchievementCount > 0;
-    public bool HasAnyStats => TotalStatCount > 0;
 
     [ObservableProperty]
     private double _unlockProgressPercent;
@@ -454,6 +450,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(HasActiveIdlerSessions))]
     [NotifyPropertyChangedFor(nameof(HasNoActiveIdlerSessions))]
     [NotifyCanExecuteChangedFor(nameof(StartSelectedIdlerGamesCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StopAllIdlingCommand))]
     private int _activeIdlerCount;
 
     [ObservableProperty]
@@ -477,6 +474,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(HasSelectedPickerGames))]
     [NotifyPropertyChangedFor(nameof(StartSelectedButtonText))]
     [NotifyCanExecuteChangedFor(nameof(StartSelectedIdlerGamesCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearIdlerPickerSelectionCommand))]
     private int _selectedPickerCount;
 
     [ObservableProperty]
@@ -636,7 +634,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool HasSelectedPickerGames => SelectedPickerCount > 0;
     public string StartSelectedButtonText => SelectedPickerCount > 0 ? $"Start Selected ({SelectedPickerCount})" : "Start Selected";
     public bool IsCustomAutoStopActive => SelectedDefaultAutoStopMinutes > 0 && SelectedDefaultAutoStopMinutes is not (30 or 60 or 120 or 240);
-    public string ActiveDefaultAutoStopLabel => SelectedDefaultAutoStopMinutes <= 0 ? "Off" : $"{SelectedDefaultAutoStopMinutes}m";
+    public string ActiveDefaultAutoStopLabel => SelectedDefaultAutoStopMinutes switch
+    {
+        <= 0 => "Off",
+        var m when m % 60 == 0 => $"{m / 60}h",
+        var m when m > 60 => $"{m / 60}h {m % 60}m",
+        var m => $"{m}m",
+    };
     public bool HasHiddenGames => HiddenGamesCount > 0;
     public bool IsHiddenFilterActive => LibraryFilter == LibraryFilterKind.Hidden;
     public string SelectedGameAppIdText => SelectedGameAppId > 0 ? $"#{SelectedGameAppId}" : string.Empty;
@@ -646,7 +650,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         !IsLoadingGame &&
         !IsDripUnlockRunning &&
         ManagerSubTab == ManagerSubTabKind.Achievements;
-    public bool HasSelectedBatchAchievements => SelectedBatchCount > 0;
+    public bool HasSelectedBatch => SelectedBatchCount > 0;
     public bool HasSelectedBatchLocked => SelectedBatchLockedCount > 0;
     public string BatchUnlockButtonText => SelectedBatchCount > 0 ? $"Unlock Selected ({SelectedBatchCount})" : "Unlock Selected";
     public string BatchLockButtonText => SelectedBatchCount > 0 ? $"Lock Selected ({SelectedBatchCount})" : "Lock Selected";
@@ -1109,7 +1113,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ToggleAchievementItem(AchievementItemViewModel? item)
     {
-        if (item is null || !item.IsEditable || IsDripUnlockRunning)
+        if (item is null || !item.IsEditable || IsLoadingGame || IsDripUnlockRunning)
         {
             return;
         }
@@ -1127,17 +1131,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ToggleAchievementSelectMode()
     {
         IsAchievementSelectMode = !IsAchievementSelectMode;
-    }
-
-    [RelayCommand]
-    private void ToggleAchievementBatchSelection(AchievementItemViewModel? item)
-    {
-        if (item is null || !item.IsEditable || IsDripUnlockRunning)
-        {
-            return;
-        }
-
-        item.IsSelectedForBatch = !item.IsSelectedForBatch;
     }
 
     [RelayCommand]
@@ -1223,7 +1216,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         UpdatePendingStateSummary();
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSelectedBatch))]
     private void ClearAchievementSelection()
     {
         _suppressBatchSelectionCountUpdate = true;
@@ -1259,9 +1252,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         int stagedCount = 0;
         foreach (var item in _allAchievements)
         {
-            if (item.IsSelectedForBatch && item.IsEditable && _sessionEditor.SetAchievement(item.Id, true))
+            if (item.IsSelectedForBatch && item.IsEditable)
             {
-                stagedCount++;
+                bool before = _sessionEditor.GetEffectiveAchievementState(item.Id);
+                if (_sessionEditor.SetAchievement(item.Id, true) && !before)
+                {
+                    stagedCount++;
+                }
             }
         }
 
@@ -1285,9 +1282,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         int stagedCount = 0;
         foreach (var item in _allAchievements)
         {
-            if (item.IsSelectedForBatch && item.IsEditable && _sessionEditor.SetAchievement(item.Id, false))
+            if (item.IsSelectedForBatch && item.IsEditable)
             {
-                stagedCount++;
+                bool before = _sessionEditor.GetEffectiveAchievementState(item.Id);
+                if (_sessionEditor.SetAchievement(item.Id, false) && before)
+                {
+                    stagedCount++;
+                }
             }
         }
 
@@ -1457,6 +1458,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             AchievementSearchQuery = string.Empty;
             StatsSearchQuery = string.Empty;
+            if (AchievementFilter == AchievementFilterKind.Pending)
+            {
+                AchievementFilter = AchievementFilterKind.All;
+            }
         }
 
         _gamesByAppId.TryGetValue(appId, out var existingGame);
@@ -2264,7 +2269,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task StopIdleGameAsync(uint appId) => await _idlerCoordinator.StopIdlingAsync(appId);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasActiveIdlerSessions))]
     private async Task StopAllIdlingAsync() => await _idlerCoordinator.StopAllAsync();
 
     [RelayCommand]
@@ -2346,7 +2351,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         UpdatePickerSelectionSummary();
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSelectedPickerGames))]
     private void ClearIdlerPickerSelection()
     {
         foreach (var game in _allGames)
@@ -3107,7 +3112,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void UpdateAchievementSummary()
     {
         int total = _allAchievements.Count;
-        int unlocked = _allAchievements.Count(a => a.OriginalIsAchieved);
+        int unlocked = 0;
+        foreach (var a in _allAchievements)
+        {
+            if (a.OriginalIsAchieved) unlocked++;
+        }
         TotalAchievementCount = total;
         UnlockedAchievementCount = unlocked;
         UnlockProgressPercent = total > 0 ? Math.Round(unlocked * 100.0 / total, 1) : 0;
@@ -3260,9 +3269,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void SyncIdlerSessions()
     {
-        var previousHeaders = ActiveIdlerSessions
-            .Where(s => !string.IsNullOrWhiteSpace(s.HeaderImagePath))
-            .ToDictionary(s => s.AppId, s => s.HeaderImagePath);
+        Dictionary<uint, string?>? previousHeaders = null;
+        if (ActiveIdlerSessions.Count > 0)
+        {
+            previousHeaders = new Dictionary<uint, string?>(ActiveIdlerSessions.Count);
+            foreach (var s in ActiveIdlerSessions)
+            {
+                if (!string.IsNullOrWhiteSpace(s.HeaderImagePath))
+                {
+                    previousHeaders[s.AppId] = s.HeaderImagePath;
+                }
+            }
+        }
         _sessionHeaderCts?.Cancel();
         _sessionHeaderCts?.Dispose();
         var active = _idlerCoordinator.GetActiveSessions();
@@ -3274,7 +3292,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _gamesByAppId.TryGetValue(session.AppId, out var matchedGame);
             string? headerPath = matchedGame?.HeaderImagePath
-                ?? (previousHeaders.TryGetValue(session.AppId, out var prevHeader) ? prevHeader : null);
+                ?? (previousHeaders is not null && previousHeaders.TryGetValue(session.AppId, out var prevHeader) ? prevHeader : null);
             var vm = new IdlerSessionViewModel(
                 session,
                 (id, dur) => _idlerCoordinator.UpdateAutoStopTimer(id, dur),
@@ -3292,19 +3310,30 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ActiveIdlerCount = ActiveIdlerSessions.Count;
         IsSelectedGameIdling = SelectedGameAppId > 0 && _idlerCoordinator.IsIdling(SelectedGameAppId);
 
-        var activeMap = ActiveIdlerSessions.ToDictionary(s => s.AppId, s => s.ElapsedText);
-        foreach (var game in _allGames)
+        if (ActiveIdlerSessions.Count == 0)
         {
-            if (activeMap.TryGetValue(game.AppId, out string? elapsed))
-            {
-                game.IsIdling = true;
-                game.IsSelectedForIdle = false;
-                game.IdleElapsedText = elapsed;
-            }
-            else
+            foreach (var game in _allGames)
             {
                 game.IsIdling = false;
                 game.IdleElapsedText = "00:00:00";
+            }
+        }
+        else
+        {
+            var activeMap = ActiveIdlerSessions.ToDictionary(s => s.AppId, s => s.ElapsedText);
+            foreach (var game in _allGames)
+            {
+                if (activeMap.TryGetValue(game.AppId, out string? elapsed))
+                {
+                    game.IsIdling = true;
+                    game.IsSelectedForIdle = false;
+                    game.IdleElapsedText = elapsed;
+                }
+                else
+                {
+                    game.IsIdling = false;
+                    game.IdleElapsedText = "00:00:00";
+                }
             }
         }
 
@@ -3409,7 +3438,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         var ver = asm.GetName().Version;
-        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.8.0";
+        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v0.9.0";
     }
 
     private static string Plural(int count, string singular, string plural) =>

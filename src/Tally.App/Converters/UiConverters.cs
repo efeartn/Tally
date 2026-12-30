@@ -76,15 +76,3 @@ public sealed class EqualsMultiConverter : IMultiValueConverter
         return Equals(values[0], values[1]);
     }
 }
-
-public sealed class BoolToDoubleConverter : IValueConverter
-{
-    public double TrueValue { get; set; } = 1.0;
-    public double FalseValue { get; set; }
-
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-        => value is true ? TrueValue : FalseValue;
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
-        => BindingOperations.DoNothing;
-}

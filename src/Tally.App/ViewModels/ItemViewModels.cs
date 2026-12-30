@@ -69,7 +69,6 @@ public sealed partial class GameItemViewModel : ObservableObject
     private string _idleElapsedText = "00:00:00";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FavoriteGlyph))]
     [NotifyPropertyChangedFor(nameof(FavoriteMenuHeader))]
     private bool _isFavorite;
 
@@ -80,7 +79,6 @@ public sealed partial class GameItemViewModel : ObservableObject
     [ObservableProperty]
     private bool _isSelectedForIdle;
 
-    public string FavoriteGlyph => IsFavorite ? "★" : "☆";
     public string FavoriteMenuHeader => IsFavorite ? "Unpin Favorite" : "Pin Favorite";
     public string HideMenuHeader => IsHidden ? "Unhide App" : "Hide App";
     public string IdleToggleMenuHeader => IsIdling ? "Stop Idling" : "Start Idling";

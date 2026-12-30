@@ -523,7 +523,7 @@ public sealed class SteamLibraryScanner
             return false;
         }
 
-        string digits = fileName[prefix.Length..^suffix.Length];
+        ReadOnlySpan<char> digits = fileName.AsSpan(prefix.Length, fileName.Length - prefix.Length - suffix.Length);
         return uint.TryParse(digits, NumberStyles.Integer, CultureInfo.InvariantCulture, out appId) && appId > 0;
     }
 

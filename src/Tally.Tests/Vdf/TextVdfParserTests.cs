@@ -64,4 +64,15 @@ public sealed class TextVdfParserTests
         var ex = Assert.Throws<FormatException>(() => TextVdfParser.Parse("\"Root\"\n{\n\t\"k\" \"v1\nv2\" } }"));
         Assert.Contains("line 4", ex.Message);
     }
+
+    [Fact]
+    public void Parse_EscapedStringAtStartOfLargeDocument_ParsesCleanly()
+    {
+        string escaped = "\"line\\nwith\\t\\\"escapes\\\"\\\\path\"";
+        string padding = string.Concat(Enumerable.Repeat("\t\"k\" \"value\"\n", 2000));
+        string vdf = "\"Root\"\n{\n\t\"first\" " + escaped + "\n" + padding + "}";
+        var root = TextVdfParser.Parse(vdf)["Root"]!;
+        Assert.Equal("line\nwith\t\"escapes\"\\path", root["first"]!.Value);
+        Assert.Equal(2001, root.Children.Count);
+    }
 }

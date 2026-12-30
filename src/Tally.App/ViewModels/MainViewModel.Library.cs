@@ -256,8 +256,25 @@ public sealed partial class MainViewModel
             return;
         }
 
-        int standardGames = _allGames.Count(g => !g.IsHidden && g.IsStandardGame && (g.IsInstalled || g.IsOwned));
-        int installedCount = _allGames.Count(g => !g.IsHidden && g.IsInstalled);
+        int standardGames = 0;
+        int installedCount = 0;
+        foreach (var g in _allGames)
+        {
+            if (g.IsHidden)
+            {
+                continue;
+            }
+
+            if (g.IsInstalled)
+            {
+                installedCount++;
+            }
+
+            if (g.IsStandardGame && (g.IsInstalled || g.IsOwned))
+            {
+                standardGames++;
+            }
+        }
         LibrarySummaryText = $"{standardGames} games · {installedCount} installed";
     }
 
@@ -266,9 +283,15 @@ public sealed partial class MainViewModel
         if (!HasScannedLibrary && IsScanningLibrary) return;
         string query = LibrarySearchQuery.Trim();
         var matching = new List<GameItemViewModel>(_allGames.Count);
+        int visibleLibraryTotal = 0;
 
         foreach (var game in _allGames)
         {
+            if (!game.IsHidden)
+            {
+                visibleLibraryTotal++;
+            }
+
             if (LibraryFilter == LibraryFilterKind.Hidden)
             {
                 if (!game.IsHidden)
@@ -341,7 +364,6 @@ public sealed partial class MainViewModel
         }
         else
         {
-            int visibleLibraryTotal = _allGames.Count(g => !g.IsHidden);
             LibraryFilterStatusText = LibraryFilter == LibraryFilterKind.Hidden
                 ? Plural(FilteredGames.Count, "hidden app", "hidden apps")
                 : $"Showing {FilteredGames.Count} of {Plural(visibleLibraryTotal, "game", "games")}";
@@ -415,7 +437,15 @@ public sealed partial class MainViewModel
 
     private void UpdatePickerSelectionSummary()
     {
-        SelectedPickerCount = _allGames.Count(g => g.IsSelectedForIdle && !g.IsIdling && !g.IsHidden);
+        int count = 0;
+        foreach (var g in _allGames)
+        {
+            if (g.IsSelectedForIdle && !g.IsIdling && !g.IsHidden)
+            {
+                count++;
+            }
+        }
+        SelectedPickerCount = count;
     }
 
     private void RebuildGameRows()

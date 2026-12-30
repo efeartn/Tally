@@ -729,6 +729,71 @@ public sealed class MainViewModelFeaturesTests : IDisposable
         Assert.NotNull(vm.ActiveIdlerSessions[0].AutoStopAtUtc);
     }
 
+    [Fact]
+    public async Task V090Features_CanExecuteStatesBatchStagedCountsPendingResetAndAutoStopLabel()
+    {
+        Directory.CreateDirectory(Path.Combine(_rootDir, "steamapps"));
+        string manifest440 = "\"AppState\" { \"appid\" \"440\" \"name\" \"Team Fortress 2\" \"installdir\" \"TF2\" }";
+        string manifest620 = "\"AppState\" { \"appid\" \"620\" \"name\" \"Portal 2\" \"installdir\" \"Portal2\" }";
+        File.WriteAllText(Path.Combine(_rootDir, "steamapps", "appmanifest_440.acf"), manifest440);
+        File.WriteAllText(Path.Combine(_rootDir, "steamapps", "appmanifest_620.acf"), manifest620);
+
+        var supervisor = new FakeWorkerSupervisor();
+        await using var idler = new IdlerCoordinator(supervisor);
+        using var artwork = new LocalArtworkCacheService(Path.Combine(_rootDir, "art9"), new StubHttpHandler(_ => new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)));
+        using var vm = new MainViewModel(
+            new FakeSteamLocator(_rootDir),
+            new SteamLibraryScanner(),
+            supervisor,
+            idler,
+            new FakeProcessGuard(),
+            artwork,
+            metadataCache: new LocalMetadataCache(Path.Combine(_rootDir, "meta9.json")),
+            settingsStore: new AppSettingsStore(Path.Combine(_rootDir, "settings9.json")),
+            searchDebounceMs: 0);
+
+        await vm.InitializeAsync();
+
+        // ActiveDefaultAutoStopLabel formatting
+        vm.SetDefaultAutoStopMinutesCommand.Execute("0");
+        Assert.Equal("Off", vm.ActiveDefaultAutoStopLabel);
+        vm.SetDefaultAutoStopMinutesCommand.Execute("30");
+        Assert.Equal("30m", vm.ActiveDefaultAutoStopLabel);
+        vm.SetDefaultAutoStopMinutesCommand.Execute("60");
+        Assert.Equal("1h", vm.ActiveDefaultAutoStopLabel);
+        vm.SetDefaultAutoStopMinutesCommand.Execute("90");
+        Assert.Equal("1h 30m", vm.ActiveDefaultAutoStopLabel);
+        vm.SetDefaultAutoStopMinutesCommand.Execute("120");
+        Assert.Equal("2h", vm.ActiveDefaultAutoStopLabel);
+
+        // StopAll & ClearIdlerPickerSelection CanExecute states
+        Assert.False(vm.StopAllIdlingCommand.CanExecute(null));
+        Assert.False(vm.ClearIdlerPickerSelectionCommand.CanExecute(null));
+        vm.TogglePickerGameSelectionCommand.Execute(vm.FilteredGames[0]);
+        Assert.True(vm.ClearIdlerPickerSelectionCommand.CanExecute(null));
+        vm.ClearIdlerPickerSelectionCommand.Execute(null);
+        Assert.False(vm.ClearIdlerPickerSelectionCommand.CanExecute(null));
+
+        await vm.ToggleIdleGameCommand.ExecuteAsync(440u);
+        Assert.True(vm.StopAllIdlingCommand.CanExecute(null));
+        await vm.StopAllIdlingCommand.ExecuteAsync(null);
+        Assert.False(vm.StopAllIdlingCommand.CanExecute(null));
+
+        // ClearAchievementSelection CanExecute & accurate newly-staged count
+        await vm.OpenGameForManagementCommand.ExecuteAsync(440u);
+        vm.IsAchievementSelectMode = true;
+        Assert.False(vm.ClearAchievementSelectionCommand.CanExecute(null));
+        vm.SelectAllVisibleAchievementsCommand.Execute(null);
+        Assert.True(vm.ClearAchievementSelectionCommand.CanExecute(null));
+        vm.BatchUnlockSelectedCommand.Execute(null);
+        Assert.Equal("Staged unlock for 1 selected achievement.", vm.StatusFeedbackText);
+
+        // Switching games resets Pending filter to All
+        vm.AchievementFilter = AchievementFilterKind.Pending;
+        await vm.OpenGameForManagementCommand.ExecuteAsync(620u);
+        Assert.Equal(AchievementFilterKind.All, vm.AchievementFilter);
+    }
+
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

@@ -14,7 +14,6 @@
     <SolidColorBrush x:Key="SurfaceSolidBrush" Color="#FF131720" />
     <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#EA1A1F2B" />
     <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#FF212736" />
-    <SolidColorBrush x:Key="SurfacePressedBrush" Color="#FF141822" />
     <SolidColorBrush x:Key="InputSurfaceBrush" Color="#FF0D1017" />
     <SolidColorBrush x:Key="ModalSurfaceBrush" Color="#F5151923" />
     <SolidColorBrush x:Key="OverlayScrimBrush" Color="#B005070B" />
@@ -33,7 +32,7 @@
     <!-- Text Hierarchy -->
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFF4F6FA" />
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="#FFA0A9BA" />
-    <SolidColorBrush x:Key="TextMutedBrush" Color="#FF6D7689" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#FF7E889B" />
 
     <!-- Semantic Status Palette -->
     <SolidColorBrush x:Key="SuccessBrush" Color="#FF10B981" />
